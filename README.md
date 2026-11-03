@@ -2,7 +2,7 @@
 
 [English](README.en.md) | **Français**
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=akoonet-homeassistant&repository=Calypshome-ha&category=integration)
 [![GitHub release](https://img.shields.io/github/v/release/akoonet-homeassistant/Calypshome-ha?display_name=tag)](https://github.com/akoonet-homeassistant/Calypshome-ha/releases)
 [![License](https://img.shields.io/github/license/akoonet-homeassistant/Calypshome-ha)](LICENSE)
@@ -96,9 +96,12 @@ Le bouton et le curseur « position favorite » ne sont créés que pour les vol
 
 ### Via HACS (recommandé)
 
+1. HACS → **Intégrations** → rechercher **Calyps'HOME**.
+2. Installer, puis **redémarrer Home Assistant**.
+
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=akoonet-homeassistant&repository=Calypshome-ha&category=integration)
 
-Ou manuellement :
+Si l'intégration n'apparaît pas encore dans la recherche, ajoutez-la comme dépôt personnalisé :
 
 1. HACS → menu ⋮ → **Dépôts personnalisés**.
 2. Ajouter l'URL `https://github.com/akoonet-homeassistant/Calypshome-ha`, catégorie **Integration**.

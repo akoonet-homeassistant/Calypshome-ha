@@ -2,7 +2,7 @@
 
 **English** | [Français](README.md)
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=akoonet-homeassistant&repository=Calypshome-ha&category=integration)
 [![GitHub release](https://img.shields.io/github/v/release/akoonet-homeassistant/Calypshome-ha?display_name=tag)](https://github.com/akoonet-homeassistant/Calypshome-ha/releases)
 [![License](https://img.shields.io/github/license/akoonet-homeassistant/Calypshome-ha)](LICENSE)
@@ -96,9 +96,12 @@ The favorite button and slider are only created for shutters exposing the `FAV_C
 
 ### Via HACS (recommended)
 
+1. HACS → **Integrations** → search for **Calyps'HOME**.
+2. Install, then **restart Home Assistant**.
+
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=akoonet-homeassistant&repository=Calypshome-ha&category=integration)
 
-Or manually:
+If the integration does not show up in the search yet, add it as a custom repository:
 
 1. HACS → ⋮ menu → **Custom repositories**.
 2. Add the URL `https://github.com/akoonet-homeassistant/Calypshome-ha`, category **Integration**.
