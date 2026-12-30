@@ -1,11 +1,24 @@
 {
   "domain": "calypshome",
-  "name": "Calyps'HOME (Avidsen Cloud)",
-  "codeowners": ["@akoonet-homeassistant"],
+  "name": "Calyps'HOME",
+  "codeowners": [
+    "@akoonet-homeassistant"
+  ],
   "config_flow": true,
+  "dependencies": [
+    "usb"
+  ],
   "documentation": "https://github.com/akoonet-homeassistant/Calypshome-ha",
-  "iot_class": "cloud_polling",
+  "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/akoonet-homeassistant/Calypshome-ha/issues",
-  "requirements": [],
-  "version": "1.0.2"
+  "requirements": [
+    "pyneosol==1.1.0"
+  ],
+  "usb": [
+    {
+      "vid": "10C4",
+      "pid": "0003"
+    }
+  ],
+  "version": "1.1.0b1"
 }

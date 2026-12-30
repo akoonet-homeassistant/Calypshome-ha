@@ -1,4 +1,4 @@
-"""Constantes pour l'integration Calyps'HOME (Avidsen cloud)."""
+"""Constantes pour l'integration Calyps'HOME."""
 
 DOMAIN = "calypshome"
 
@@ -8,6 +8,15 @@ OBJECTS_PATH = "/services/durin/my/objects"
 
 CONF_LOGIN = "login"
 CONF_PASSWORD = "password"
+
+# Mode de pilotage. Absent des entrees creees avant la version locale : cloud.
+CONF_MODE = "mode"
+MODE_CLOUD = "cloud"
+MODE_LOCAL = "local"
+
+# Mode local : port de la cle USB et volets associes, [{id, name, channel}].
+CONF_PORT = "port"
+CONF_SHUTTERS = "shutters"
 
 # Temps de course par defaut (secondes) pour estimer la position.
 DEFAULT_TRAVEL_TIME = 20

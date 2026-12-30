@@ -66,6 +66,15 @@ class CalypshomeFavoriteButton(ButtonEntity):
             name=name,
         )
 
+    @property
+    def available(self) -> bool:
+        return self._api.available
+
+    async def async_added_to_hass(self) -> None:
+        """Suit la disponibilite de la cle USB."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self._api.async_add_listener(self.async_write_ha_state))
+
     async def async_press(self) -> None:
         """Rappelle la position favorite et recale la position estimee du cover."""
         store = self._hass_store

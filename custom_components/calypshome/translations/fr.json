@@ -2,8 +2,87 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connexion Calyps'HOME",
-        "description": "Saisissez les identifiants de votre compte Calyps'HOME (les memes que dans l'application mobile).",
+        "title": "Calyps'HOME",
+        "description": "Comment voulez-vous piloter vos volets ?",
+        "menu_options": {
+          "local": "Clé USB 868 MHz (local)",
+          "cloud": "Compte Calyps'HOME (cloud)"
+        },
+        "menu_option_descriptions": {
+          "local": "Sans internet ni box. La clé Neosol est branchée sur Home Assistant.",
+          "cloud": "Par internet, avec les identifiants de l'application. La clé reste sur la box."
+        }
+      },
+      "cloud": {
+        "title": "Compte Calyps'HOME",
+        "description": "Saisissez les identifiants de votre compte Calyps'HOME (les mêmes que dans l'application mobile).",
+        "data": {
+          "login": "Email",
+          "password": "Mot de passe"
+        }
+      },
+      "local": {
+        "title": "Volets déjà configurés",
+        "description": "Un compte Calyps'HOME est déjà configuré dans Home Assistant.",
+        "menu_options": {
+          "migrate": "Basculer mes volets en local (recommandé)",
+          "local_port": "Ajouter une installation séparée"
+        },
+        "menu_option_descriptions": {
+          "migrate": "Garde vos entités, automatisations et historiques.",
+          "local_port": "Crée de nouvelles entités, pour d'autres volets."
+        }
+      },
+      "migrate": {
+        "title": "Compte à basculer",
+        "data": {
+          "entry": "Compte"
+        }
+      },
+      "local_port": {
+        "title": "Clé USB 868 MHz",
+        "description": "Débranchez la clé de la box Calyps'HOME et branchez-la sur Home Assistant. L'application Calyps'HOME ne pilotera plus les volets tant que la clé n'est pas sur la box.\n\nCette étape lit seulement la clé : aucun volet ne bouge.",
+        "data": {
+          "port": "Port de la clé"
+        },
+        "data_description": {
+          "port": "Détecté automatiquement. Vous pouvez aussi saisir un chemin, par exemple /dev/ttyACM0."
+        }
+      },
+      "channel": {
+        "title": "Quel est ce volet ?",
+        "description": "**Canal {channel}** ({index} sur {total})\n\nFaites bouger le volet pour le reconnaître : il part 2 secondes puis s'arrête. S'il est déjà ouvert, essayez la descente. Répétez l'essai si besoin, puis choisissez le volet et enregistrez.",
+        "data": {
+          "action": "Que faire ?",
+          "shutter": "Volet"
+        },
+        "data_description": {
+          "shutter": "Nécessaire seulement pour enregistrer."
+        }
+      },
+      "summary": {
+        "title": "Récapitulatif",
+        "description": "**{count}** volet(s) associé(s), avec leur canal :\n\n{list}"
+      },
+      "summary_missing": {
+        "title": "Récapitulatif",
+        "description": "**{count}** volet(s) associé(s), avec leur canal :\n\n{list}\n\n⚠️ **Volets non associés :**\n\n{missing}\n\nIls ne seront plus pilotables tant qu'ils n'ont pas de canal. Vous pourrez refaire l'association avec « Reconfigurer »."
+      },
+      "reconfigure": {
+        "title": "Reconfigurer",
+        "description": "Vos entités et automatisations sont conservées.",
+        "menu_options": {
+          "local_port": "Clé USB 868 MHz (local)",
+          "reconfigure_cloud": "Compte Calyps'HOME (cloud)"
+        },
+        "menu_option_descriptions": {
+          "local_port": "Passer en local, ou refaire l'association des volets.",
+          "reconfigure_cloud": "Revenir au cloud, ou changer de mot de passe."
+        }
+      },
+      "reconfigure_cloud": {
+        "title": "Compte Calyps'HOME",
+        "description": "Si vous revenez au cloud, rebranchez d'abord la clé sur la box Calyps'HOME.",
         "data": {
           "login": "Email",
           "password": "Mot de passe"
@@ -11,7 +90,7 @@
       },
       "reauth_confirm": {
         "title": "Reconnexion Calyps'HOME",
-        "description": "Les identifiants du compte {login} ne sont plus acceptes. Saisissez le login et le nouveau mot de passe de votre compte Calyps'HOME.",
+        "description": "Les identifiants du compte {login} ne sont plus acceptés. Saisissez l'email et le nouveau mot de passe de votre compte Calyps'HOME.",
         "data": {
           "login": "Email",
           "password": "Mot de passe"
@@ -20,18 +99,29 @@
     },
     "error": {
       "invalid_auth": "Identifiants invalides.",
-      "cannot_connect": "Impossible de contacter le serveur Calyps'HOME."
+      "cannot_connect": "Impossible de contacter le serveur Calyps'HOME.",
+      "no_dongle": "Aucune clé détectée. Vérifiez le branchement, ou saisissez le port.",
+      "not_a_dongle": "L'appareil sur ce port n'est pas une clé Neosol.",
+      "cannot_open": "Impossible de lire la clé sur ce port.",
+      "no_channels": "Cette clé n'a encore piloté aucun volet : ils doivent d'abord être appairés.",
+      "test_failed": "La clé n'a pas répondu. Vérifiez qu'elle est bien branchée.",
+      "name_required": "Choisissez ou saisissez un volet pour enregistrer.",
+      "name_used": "Ce volet est déjà associé à un autre canal."
     },
     "abort": {
-      "already_configured": "Ce compte est deja configure.",
-      "reauth_successful": "Reconnexion reussie."
+      "already_configured": "Déjà configuré.",
+      "reauth_successful": "Reconnexion réussie.",
+      "no_shutter": "Aucun volet associé : rien n'a été modifié.",
+      "account_mismatch": "Ce n'est pas le compte de cette installation.",
+      "migrate_successful": "Vos volets sont maintenant pilotés en local.",
+      "reconfigure_successful": "Reconfiguration réussie."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Temps de course des volets",
-        "description": "Pour chacun de vos {count} volets, reglez le temps complet en secondes. open = montee/ouverture, close = fermeture/descente. Le numero apres open_/close_ identifie le volet (voir correspondance ci-dessous).\n\n{legende}"
+        "description": "Pour chacun de vos {count} volets, réglez le temps complet en secondes. open = montée/ouverture, close = fermeture/descente. Le numéro après open_/close_ identifie le volet (voir correspondance ci-dessous).\n\n{legende}"
       }
     }
   },
@@ -43,13 +133,23 @@
     },
     "number": {
       "travel_time_up": {
-        "name": "Temps de montee"
+        "name": "Temps de montée"
       },
       "travel_time_down": {
         "name": "Temps de descente"
       },
       "favorite_position_percent": {
         "name": "Position favorite (%)"
+      }
+    }
+  },
+  "selector": {
+    "channel_action": {
+      "options": {
+        "test_up": "Essayer : monter 2 secondes",
+        "test_down": "Essayer : descendre 2 secondes",
+        "save": "Enregistrer ce volet et continuer",
+        "skip": "Ignorer ce canal"
       }
     }
   }

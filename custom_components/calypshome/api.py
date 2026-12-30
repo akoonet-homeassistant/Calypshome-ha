@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Callable
 
 import aiohttp
 
@@ -25,6 +26,13 @@ class CalypshomeAuthError(CalypshomeApiError):
 
 class CalypshomeApi:
     """Client asynchrone de l'API Calyps'HOME cloud."""
+
+    # Meme interface que le client local ; le cloud n'a pas de suivi de disponibilite.
+    available = True
+
+    def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Sans objet en mode cloud."""
+        return lambda: None
 
     def __init__(self, session: aiohttp.ClientSession, login: str, password: str) -> None:
         self._session = session

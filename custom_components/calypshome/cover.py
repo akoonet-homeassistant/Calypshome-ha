@@ -61,7 +61,7 @@ async def async_setup_entry(
 
 
 class CalypshomeCover(CoverEntity, RestoreEntity):
-    """Un volet roulant Profalux pilote via le cloud Avidsen."""
+    """Un volet roulant Profalux pilote par le cloud Avidsen ou par la cle USB."""
 
     _attr_device_class = CoverDeviceClass.SHUTTER
     _attr_has_entity_name = True
@@ -111,6 +111,7 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
         await super().async_added_to_hass()
         covers = self._store.setdefault("_covers", {})
         covers[self._object_id] = self
+        self.async_on_remove(self._api.async_add_listener(self.async_write_ha_state))
 
         # restauration de la derniere position connue avant redemarrage
         last = await self.async_get_last_state()
@@ -132,6 +133,10 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
             self.async_write_ha_state()
 
     # ----- proprietes -----
+
+    @property
+    def available(self) -> bool:
+        return self._api.available
 
     @property
     def current_cover_position(self) -> int | None:

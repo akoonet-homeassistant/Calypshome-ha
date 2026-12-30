@@ -2,8 +2,87 @@
   "config": {
     "step": {
       "user": {
-        "title": "Calyps'HOME login",
+        "title": "Calyps'HOME",
+        "description": "How do you want to control your shutters?",
+        "menu_options": {
+          "local": "868 MHz USB dongle (local)",
+          "cloud": "Calyps'HOME account (cloud)"
+        },
+        "menu_option_descriptions": {
+          "local": "No internet, no box. The Neosol dongle is plugged into Home Assistant.",
+          "cloud": "Over the internet, with your app credentials. The dongle stays on the box."
+        }
+      },
+      "cloud": {
+        "title": "Calyps'HOME account",
         "description": "Enter your Calyps'HOME account credentials (the same as in the mobile app).",
+        "data": {
+          "login": "Email",
+          "password": "Password"
+        }
+      },
+      "local": {
+        "title": "Shutters already configured",
+        "description": "A Calyps'HOME account is already configured in Home Assistant.",
+        "menu_options": {
+          "migrate": "Switch my shutters to local (recommended)",
+          "local_port": "Add a separate installation"
+        },
+        "menu_option_descriptions": {
+          "migrate": "Keeps your entities, automations and history.",
+          "local_port": "Creates new entities, for other shutters."
+        }
+      },
+      "migrate": {
+        "title": "Account to switch",
+        "data": {
+          "entry": "Account"
+        }
+      },
+      "local_port": {
+        "title": "868 MHz USB dongle",
+        "description": "Unplug the dongle from the Calyps'HOME box and plug it into Home Assistant. The Calyps'HOME app cannot control the shutters while the dongle is away from the box.\n\nThis step only reads the dongle: no shutter moves.",
+        "data": {
+          "port": "Dongle port"
+        },
+        "data_description": {
+          "port": "Detected automatically. You can also type a path, for example /dev/ttyACM0."
+        }
+      },
+      "channel": {
+        "title": "Which shutter is this?",
+        "description": "**Channel {channel}** ({index} of {total})\n\nMove the shutter to recognise it: it runs for 2 seconds, then stops. If it is already open, try moving it down. Repeat if needed, then pick the shutter and save.",
+        "data": {
+          "action": "What to do?",
+          "shutter": "Shutter"
+        },
+        "data_description": {
+          "shutter": "Only needed to save."
+        }
+      },
+      "summary": {
+        "title": "Summary",
+        "description": "**{count}** shutter(s) linked, with their channel:\n\n{list}"
+      },
+      "summary_missing": {
+        "title": "Summary",
+        "description": "**{count}** shutter(s) linked, with their channel:\n\n{list}\n\n⚠️ **Shutters not linked:**\n\n{missing}\n\nThey cannot be controlled until they have a channel. You can redo this from “Reconfigure”."
+      },
+      "reconfigure": {
+        "title": "Reconfigure",
+        "description": "Your entities and automations are kept.",
+        "menu_options": {
+          "local_port": "868 MHz USB dongle (local)",
+          "reconfigure_cloud": "Calyps'HOME account (cloud)"
+        },
+        "menu_option_descriptions": {
+          "local_port": "Switch to local, or link the shutters again.",
+          "reconfigure_cloud": "Go back to the cloud, or change the password."
+        }
+      },
+      "reconfigure_cloud": {
+        "title": "Calyps'HOME account",
+        "description": "If you are going back to the cloud, plug the dongle back into the Calyps'HOME box first.",
         "data": {
           "login": "Email",
           "password": "Password"
@@ -11,7 +90,7 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate Calyps'HOME",
-        "description": "The credentials for account {login} are no longer accepted. Enter the login and the new password of your Calyps'HOME account.",
+        "description": "The credentials for account {login} are no longer accepted. Enter the email and the new password of your Calyps'HOME account.",
         "data": {
           "login": "Email",
           "password": "Password"
@@ -20,11 +99,22 @@
     },
     "error": {
       "invalid_auth": "Invalid credentials.",
-      "cannot_connect": "Cannot reach the Calyps'HOME server."
+      "cannot_connect": "Cannot reach the Calyps'HOME server.",
+      "no_dongle": "No dongle detected. Check the connection, or type the port.",
+      "not_a_dongle": "The device on this port is not a Neosol dongle.",
+      "cannot_open": "Cannot read the dongle on this port.",
+      "no_channels": "This dongle has never controlled a shutter: they must be paired first.",
+      "test_failed": "The dongle did not answer. Check that it is plugged in.",
+      "name_required": "Pick or type a shutter to save.",
+      "name_used": "This shutter is already linked to another channel."
     },
     "abort": {
-      "already_configured": "This account is already configured.",
-      "reauth_successful": "Re-authentication was successful."
+      "already_configured": "Already configured.",
+      "reauth_successful": "Re-authentication was successful.",
+      "no_shutter": "No shutter linked: nothing was changed.",
+      "account_mismatch": "This is not the account of this installation.",
+      "migrate_successful": "Your shutters are now controlled locally.",
+      "reconfigure_successful": "Reconfiguration was successful."
     }
   },
   "options": {
@@ -50,6 +140,16 @@
       },
       "favorite_position_percent": {
         "name": "Favorite position (%)"
+      }
+    }
+  },
+  "selector": {
+    "channel_action": {
+      "options": {
+        "test_up": "Test: up for 2 seconds",
+        "test_down": "Test: down for 2 seconds",
+        "save": "Save this shutter and continue",
+        "skip": "Skip this channel"
       }
     }
   }
