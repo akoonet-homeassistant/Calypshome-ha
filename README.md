@@ -1,4 +1,4 @@
-# Calyps'HOME (Avidsen Cloud) pour Home Assistant
+# Calyps'HOME pour Home Assistant
 
 [English](README.en.md) | **Français**
 
@@ -7,16 +7,21 @@
 [![GitHub release](https://img.shields.io/github/v/release/akoonet-homeassistant/Calypshome-ha?display_name=tag)](https://github.com/akoonet-homeassistant/Calypshome-ha/releases)
 [![License](https://img.shields.io/github/license/akoonet-homeassistant/Calypshome-ha)](LICENSE)
 
-Intégration personnalisée (custom component) permettant de piloter des **volets roulants Profalux Neosol 868** depuis Home Assistant via le cloud **Calyps'HOME / Avidsen**, avec les mêmes identifiants que l'application mobile.
+Intégration personnalisée (custom component) permettant de piloter des **volets roulants Profalux Neosol 868** depuis Home Assistant, au choix :
 
-Le cloud Avidsen ne renvoie pas la position réelle des volets : l'intégration **estime la position par minuterie** (temps de course configurable par volet), ce qui permet malgré tout d'exposer des entités `cover` avec position en pourcentage et commande à position précise.
+- **en local**, avec la clé USB radio 868 MHz livrée avec la box, branchée directement sur Home Assistant : ni internet, ni box, ni compte ;
+- **par le cloud** Calyps'HOME / Avidsen, avec les identifiants de l'application mobile.
+
+Dans les deux cas, les volets ne renvoient pas leur position réelle : l'intégration **l'estime par minuterie** (temps de course réglable par volet), ce qui permet d'exposer des entités `cover` avec position en pourcentage.
 
 | | |
 |---|---|
 | **Domaine** | `calypshome` |
-| **Classe IoT** | `cloud_polling` |
+| **Classe IoT** | `assumed_state` |
 | **Configuration** | Interface (config flow), aucun YAML requis |
-| **Matériel visé** | Volets `Rolling_Shutter_Profalux` (Neosol 868) |
+| **Matériel visé** | Volets Profalux Neosol 868 |
+| **Clé USB validée** | `MAI-DONGLE868-1A` (« Dongle Neosol ») |
+| **Home Assistant** | 2025.2 ou plus récent |
 | **Langues** | Français, Anglais |
 
 ---
@@ -25,70 +30,124 @@ Le cloud Avidsen ne renvoie pas la position réelle des volets : l'intégration 
 
 **Installation et utilisation à vos propres risques.** Ce projet est fourni « tel quel », sans aucune garantie de fonctionnement, de fiabilité ou d'adéquation à un usage particulier — y compris concernant le pilotage réel de vos volets. Aucune garantie n'est non plus assurée sur les modifications de code éventuellement apportées (par vous-même ou par des tiers).
 
-Projet non affilié à Avidsen ni à Profalux. L'API cloud utilisée est non documentée et peut évoluer ou cesser de fonctionner sans préavis.
+Projet non affilié à Avidsen, Profalux ni Stellal. L'API cloud et le protocole de la clé USB sont non documentés par leurs fabricants et peuvent évoluer ou cesser de fonctionner sans préavis.
 
 ---
 
 ## Sommaire
 
 - [Avertissement](#️-avertissement)
+- [Local ou cloud ?](#local-ou-cloud-)
 - [Fonctionnalités](#fonctionnalités)
 - [Captures d'écran](#captures-décran)
-- [Entités créées](#entités-créées-par-volet)
+- [Entités créées](#entités-créées)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Passer du cloud au local](#passer-du-cloud-au-local)
 - [Fonctionnement de l'estimation de position](#fonctionnement-de-lestimation-de-position)
 - [Structure du dépôt](#structure-du-dépôt)
 - [Limitations connues](#limitations-connues)
 - [Dépannage](#dépannage)
 - [Contribuer](#contribuer)
+- [Remerciements](#remerciements)
 - [Licence](#licence)
+
+---
+
+## Local ou cloud ?
+
+| | Local (clé USB) | Cloud |
+|---|---|---|
+| Fonctionne sans internet | Oui | Non |
+| Box Calyps'HOME nécessaire | Non | Oui |
+| Compte Calyps'HOME nécessaire | Non | Oui |
+| Application mobile Calyps'HOME | Ne pilote plus les volets | Fonctionne |
+| Télécommandes d'origine | Fonctionnent | Fonctionnent |
+| Emplacement de la clé | Sur Home Assistant, à portée radio des volets | Sur la box |
+
+Les appairages sont enregistrés dans la clé et dans les moteurs : les volets déjà associés à la box fonctionnent en local **sans nouvel appairage**. On peut revenir au cloud à tout moment en remettant la clé sur la box.
 
 ---
 
 ## Fonctionnalités
 
-- Découverte automatique des volets du compte (les objets masqués sont ignorés).
+- **Pilotage local** par la clé USB Neosol 868 MHz, détectée automatiquement par Home Assistant.
+- **Bascule cloud ↔ local** par « Reconfigurer », en conservant entités, automatisations et historiques.
+- **Assistant d'association** : chaque canal de la clé fait bouger son volet 2 secondes pour l'identifier.
+- **Indicateur de mode** et **état de la clé USB**, utilisables dans vos automatisations.
 - Entité `cover` par volet avec **Ouvrir / Fermer / Stop** et **positionnement précis** (0–100 %).
 - Estimation de position par temps de course, avec envoi automatique d'un `STOP` à l'arrivée sur une position intermédiaire.
-- **Bouton « position favorite »** (`FAV_CALL_1`) pour rappeler la position mémorisée dans le moteur, créé uniquement si le volet la supporte.
-- **Curseurs de réglage** par volet : temps de montée, temps de descente, et pourcentage correspondant à la position favorite.
+- **Bouton « position favorite »** pour rappeler la position mémorisée dans le moteur.
+- **Réglages par volet** : temps de montée, temps de descente, pourcentage de la position favorite.
+- Restauration de la dernière position estimée et des réglages après un redémarrage.
+- Mode cloud : découverte automatique des volets, renouvellement du jeton et reconnexion guidée si le mot de passe change.
 - Interface entièrement **traduite (français / anglais)**, noms d'entités inclus.
-- Restauration de la dernière position estimée et des réglages après un redémarrage de Home Assistant.
-- Gestion du token JWT (~6 h) avec rafraîchissement automatique et re-login transparent sur expiration.
-- **Reconnexion guidée** : si le mot de passe change, Home Assistant propose de ressaisir login et mot de passe sans supprimer l'intégration.
 
 ---
 
 ## Captures d'écran
 
-**Volets découverts dans l'intégration** — un appareil par volet, avec ses entités :
+Les noms et adresses affichés sont fictifs.
+
+**L'intégration en mode local** : le titre et l'appareil principal indiquent le mode utilisé.
 
 <p align="center">
-  <img src="images/integration-devices.png" width="80%" alt="Liste des volets découverts par l'intégration Calyps'HOME">
+  <img src="images/integration-devices.png" width="85%" alt="Page de l'intégration Calyps'HOME en mode local">
 </p>
 
-**Détail d'un volet** — contrôles (ouverture / stop / fermeture, position favorite), réglage des temps de course et historique d'activité :
+**L'appareil principal** : mode de pilotage et état de la clé USB.
 
 <p align="center">
-  <img src="images/device-detail.png" width="90%" alt="Page d'un volet : contrôles, configuration des temps et activité">
+  <img src="images/local-device.png" width="85%" alt="Appareil principal : clé USB connectée, mode local">
+</p>
+
+**Un volet** : commandes, position favorite et temps de course.
+
+<p align="center">
+  <img src="images/device-detail.png" width="85%" alt="Page d'un volet : commandes et réglages">
 </p>
 
 ---
 
-## Entités créées par volet
+## Entités créées
 
 Les noms sont **localisés selon la langue de Home Assistant** (exemples en français ci-dessous).
+
+**Pour chaque volet**
 
 | Entité | Type | Rôle |
 |--------|------|------|
 | `<volet>` | Cover | Pilotage ouverture / fermeture / stop / position |
-| `<volet> Position favorite` | Button | Rappel de la position favorite du moteur (`FAV_CALL_1`) |
+| `<volet> Position favorite` | Button | Rappel de la position favorite du moteur |
 | `<volet> Temps de montée` | Number (3–120 s) | Temps de course complet à la montée (estimation de position) |
 | `<volet> Temps de descente` | Number (3–120 s) | Temps de course complet à la descente |
 | `<volet> Position favorite (%)` | Number (0–100 %) | Pourcentage attribué à la position favorite pour recaler l'estimation |
 
-Le bouton et le curseur « position favorite » ne sont créés que pour les volets exposant l'action `FAV_CALL_1`. Toutes ces entités sont regroupées sous un même appareil (`manufacturer` : Profalux / Avidsen, `model` : Volet Neosol 868).
+En mode cloud, le bouton et le curseur « position favorite » ne sont créés que pour les volets exposant l'action `FAV_CALL_1`.
+
+**Pour l'installation** (appareil « Calyps'HOME »)
+
+| Entité | Type | Rôle |
+|--------|------|------|
+| `Mode de pilotage` | Sensor (diagnostic) | `local` ou `cloud` |
+| `Clé USB` | Binary sensor (diagnostic) | Connectée ou non ; en mode local seulement |
+
+Exemple d'alerte si la clé ne répond plus (adaptez les identifiants d'entité) :
+
+```yaml
+alias: "Volets : clé USB déconnectée"
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.calyps_home_cle_usb
+    to: "off"
+    for: "00:02:00"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: "Volets"
+      message: "La clé USB Neosol ne répond plus : les volets ne sont plus pilotables."
+mode: single
+```
 
 ---
 
@@ -116,15 +175,42 @@ Si l'intégration n'apparaît pas encore dans la recherche, ajoutez-la comme dé
 
 ## Configuration
 
-1. **Paramètres → Appareils et services → Ajouter une intégration**.
-2. Rechercher **Calyps'HOME**.
-3. Saisir l'**email** et le **mot de passe** de votre compte Calyps'HOME (identiques à ceux de l'application mobile).
+Dans **Paramètres → Appareils et services → Ajouter une intégration**, recherchez **Calyps'HOME**, puis choisissez le mode.
+
+> **Vous utilisez déjà l'intégration en cloud ?** N'ajoutez pas de nouvelle entrée, suivez [Passer du cloud au local](#passer-du-cloud-au-local).
+
+### Mode local (clé USB)
+
+1. Débranchez la clé de la box Calyps'HOME **sans supprimer les volets** dans l'application, et branchez-la sur la machine qui héberge Home Assistant.
+2. Choisissez **Clé USB 868 MHz (local)** et validez le port, détecté automatiquement.
+3. Pour chaque canal, faites bouger le volet 2 secondes, choisissez son nom, puis enregistrez.
+4. Vérifiez le récapitulatif et validez.
+5. Lancez une fermeture complète de tous les volets pour recaler leur position.
 
 <p align="center">
-  <img src="images/config-flow.png" width="60%" alt="Écran de connexion Calyps'HOME">
+  <img src="images/local-setup.png" width="100%" alt="Étapes de la configuration locale : mode, port, identification d'un volet, récapitulatif">
 </p>
 
-Un compte ne peut être configuré qu'une seule fois. Les volets sont ensuite créés automatiquement.
+#### Home Assistant en machine virtuelle
+
+La clé doit être transmise à la machine virtuelle. Exemple avec Proxmox, sur le nœud où la clé est branchée :
+
+```bash
+qm set VMID -usb0 host=10c4:0003
+qm shutdown VMID && qm start VMID
+```
+
+L'**arrêt complet** de la machine virtuelle est souvent nécessaire : redémarrer Home Assistant ne suffit pas. La machine virtuelle doit ensuite rester sur ce nœud.
+
+### Mode cloud
+
+Choisissez **Compte Calyps'HOME (cloud)** et saisissez l'**email** et le **mot de passe** de l'application mobile. Les volets sont créés automatiquement.
+
+<p align="center">
+  <img src="images/config-flow.png" width="45%" alt="Formulaire du compte Calyps'HOME">
+</p>
+
+Le champ **Identifiant d'appareil** est facultatif : il sert seulement si Avidsen refuse la connexion parce que trop d'appareils sont liés au compte.
 
 ### Réglage des temps de course
 
@@ -141,11 +227,24 @@ Le curseur `Position favorite (%)` indique à quel pourcentage correspond la pos
 
 ---
 
+## Passer du cloud au local
+
+1. Mettez l'intégration à jour et redémarrez Home Assistant.
+2. Déplacez la clé de la box vers Home Assistant.
+3. Sur l'entrée Calyps'HOME : menu **⋮ → Reconfigurer → Clé USB 868 MHz (local)**.
+4. Associez chaque canal au volet correspondant dans la liste.
+
+Les entités gardent leurs identifiants : automatisations, groupes, tableaux de bord et historiques continuent de fonctionner. Cette bascule fonctionne même si le cloud Avidsen est injoignable.
+
+**Pour revenir au cloud** : remettez la clé sur la box, puis **⋮ → Reconfigurer → Compte Calyps'HOME (cloud)**.
+
+---
+
 ## Fonctionnement de l'estimation de position
 
-Le cloud Avidsen n'expose pas de retour de position. À chaque commande, l'intégration :
+Ni le cloud ni la clé USB ne donnent de retour de position : la liaison radio est à sens unique. À chaque commande, l'intégration :
 
-1. envoie l'action (`OPEN`, `CLOSE`, `STOP`, `FAV_CALL_1`) ;
+1. envoie l'action (ouvrir, fermer, stop, position favorite) ;
 2. démarre un minuteur (tick de 1 s) qui interpole la position à partir du temps de course configuré ;
 3. envoie un `STOP` automatique lorsque la cible est une position intermédiaire.
 
@@ -160,30 +259,27 @@ Calypshome-ha/
 ├── custom_components/
 │   └── calypshome/
 │       ├── __init__.py
-│       ├── api.py
+│       ├── api.py             (client cloud)
+│       ├── local.py           (client clé USB)
+│       ├── entity.py
+│       ├── binary_sensor.py
 │       ├── button.py
 │       ├── config_flow.py
 │       ├── const.py
 │       ├── cover.py
 │       ├── number.py
+│       ├── sensor.py
+│       ├── icons.json
 │       ├── manifest.json
-│       ├── brand/
-│       │   ├── icon.png
-│       │   └── icon@2x.png
 │       ├── strings.json
-│       └── translations/
-│           ├── en.json
-│           └── fr.json
-├── .github/workflows/  (hacs, hassfest, release)
+│       ├── brand/
+│       └── translations/      (en, fr)
+├── .github/workflows/         (hacs, hassfest, release)
 ├── images/
-│   ├── config-flow.png
-│   ├── device-detail.png
-│   └── integration-devices.png
-├── .gitignore
 ├── hacs.json
 ├── LICENSE
-├── README.md          (français)
-└── README.en.md       (anglais)
+├── README.md                  (français)
+└── README.en.md               (English)
 ```
 
 ---
@@ -191,19 +287,31 @@ Calypshome-ha/
 ## Limitations connues
 
 - **Position estimée, non mesurée** : dépend de la justesse des temps de course et peut dériver si le volet est piloté par un autre moyen.
-- **Cloud uniquement** : nécessite l'accès aux serveurs Avidsen ; pas de pilotage local.
-- **Limite d'appareils Avidsen** : le compte est associé à un nombre restreint d'appareils (erreur `too_much_mobiles`).
-
-> **À propos de l'identifiant d'appareil**
-> Home Assistant s'enregistre auprès d'Avidsen avec un `deviceID` **stable, dérivé du login** (généré via `uuid5`). Il reste identique à chaque redémarrage, ce qui évite de créer un nouvel appareil à chaque démarrage et de déclencher l'erreur `too_much_mobiles`. Aucun identifiant matériel personnel n'est utilisé ni stocké.
+- **Aucune confirmation de mouvement** : une commande acceptée signifie qu'elle a été envoyée, pas que le volet a bougé.
+- **Une seule référence de clé validée** : `MAI-DONGLE868-1A`. Les autres clés Neosol 868 fonctionnent peut-être, sans garantie.
+- **Appairage non inclus** : en mode local, l'intégration utilise les volets déjà associés à la clé. Un nouveau volet s'ajoute d'abord avec la box et l'application, puis par « Reconfigurer ».
+- **Portée radio** : en mode local, la clé doit être à portée des volets. Une rallonge USB aide à l'éloigner du métal et des autres clés radio.
+- **Limite d'appareils Avidsen** (mode cloud) : un compte accepte un nombre restreint d'appareils. L'intégration utilise un identifiant stable, dérivé du login, pour ne pas en déclarer un nouveau à chaque démarrage.
 
 ---
 
 ## Dépannage
 
+**Mode local**
+
+- **« Aucune clé détectée »** : vérifier le branchement. En machine virtuelle, transmettre la clé puis arrêter complètement la machine avant de la relancer.
+- **« Impossible de lire la clé »** : vérifier qu'aucun autre programme n'utilise ce port, et qu'il ne s'agit pas d'une clé Zigbee.
+- **Volets indisponibles** : la clé ne répond plus. Ils reviennent seuls environ une minute après le rebranchement.
+- **Un volet ne réagit pas** : rapprocher la clé, ou utiliser une rallonge USB.
+
+**Mode cloud**
+
 - **« Identifiants invalides »** : vérifier email / mot de passe dans l'application mobile Calyps'HOME.
 - **« Impossible de contacter le serveur »** : problème réseau ou indisponibilité du cloud Avidsen.
-- **Erreur `too_much_mobiles`** : limite d'appareils atteinte côté Avidsen ; supprimer un appareil inutilisé depuis l'application mobile, ou contacter le support, puis recharger l'intégration.
+- **« Trop d'appareils sont liés à ce compte »** : supprimer un appareil inutilisé, contacter le support Avidsen, ou saisir un identifiant d'appareil déjà connu du compte.
+
+**Dans les deux modes**
+
 - **Position incohérente** : lancer une ouverture ou fermeture complète pour recaler l'estimation, et affiner les temps de course.
 
 Pour des logs détaillés, ajouter dans `configuration.yaml` :
@@ -219,6 +327,12 @@ logger:
 ## Contribuer
 
 Les issues et pull requests sont les bienvenues. Merci de décrire votre modèle de volet et le comportement observé (logs en niveau `debug` si possible).
+
+---
+
+## Remerciements
+
+Le mode local repose sur [pyneosol](https://github.com/bbayszczak/pyneosol) de Benoit Bayszczak, qui a documenté le protocole de la clé Neosol.
 
 ---
 

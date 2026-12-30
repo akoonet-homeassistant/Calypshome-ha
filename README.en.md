@@ -1,4 +1,4 @@
-# Calyps'HOME (Avidsen Cloud) for Home Assistant
+# Calyps'HOME for Home Assistant
 
 **English** | [Français](README.md)
 
@@ -7,16 +7,21 @@
 [![GitHub release](https://img.shields.io/github/v/release/akoonet-homeassistant/Calypshome-ha?display_name=tag)](https://github.com/akoonet-homeassistant/Calypshome-ha/releases)
 [![License](https://img.shields.io/github/license/akoonet-homeassistant/Calypshome-ha)](LICENSE)
 
-Custom integration to control **Profalux Neosol 868 roller shutters** from Home Assistant through the **Calyps'HOME / Avidsen** cloud, using the same credentials as the mobile app.
+Custom integration to control **Profalux Neosol 868 roller shutters** from Home Assistant, either:
 
-The Avidsen cloud does not report the real shutter position: the integration **estimates position with a timer** (per-shutter travel time), which still allows exposing `cover` entities with percentage position and precise position commands.
+- **locally**, with the 868 MHz radio USB dongle supplied with the box, plugged straight into Home Assistant: no internet, no box, no account;
+- **through the cloud** (Calyps'HOME / Avidsen), with your mobile app credentials.
+
+In both cases the shutters never report their real position: the integration **estimates it with a timer** (per-shutter travel time), which makes `cover` entities with a percentage position possible.
 
 | | |
 |---|---|
 | **Domain** | `calypshome` |
-| **IoT class** | `cloud_polling` |
+| **IoT class** | `assumed_state` |
 | **Configuration** | UI (config flow), no YAML required |
-| **Target hardware** | `Rolling_Shutter_Profalux` shutters (Neosol 868) |
+| **Target hardware** | Profalux Neosol 868 shutters |
+| **Validated USB dongle** | `MAI-DONGLE868-1A` ("Dongle Neosol") |
+| **Home Assistant** | 2025.2 or later |
 | **Languages** | English, French |
 
 ---
@@ -25,70 +30,124 @@ The Avidsen cloud does not report the real shutter position: the integration **e
 
 **Install and use at your own risk.** This project is provided "as is", with no guarantee of proper operation, reliability, or fitness for any particular purpose — including actually controlling your shutters correctly. No guarantee is provided either regarding any code modifications that may be made (by the maintainer or by third parties).
 
-Project not affiliated with Avidsen or Profalux. The cloud API used is undocumented and may change or stop working without notice.
+Project not affiliated with Avidsen, Profalux or Stellal. Neither the cloud API nor the USB dongle protocol is documented by its manufacturer, and both may change or stop working without notice.
 
 ---
 
 ## Table of contents
 
 - [Disclaimer](#️-disclaimer)
+- [Local or cloud?](#local-or-cloud)
 - [Features](#features)
 - [Screenshots](#screenshots)
-- [Entities created](#entities-created-per-shutter)
+- [Entities created](#entities-created)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Switching from cloud to local](#switching-from-cloud-to-local)
 - [How position estimation works](#how-position-estimation-works)
 - [Repository structure](#repository-structure)
 - [Known limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
+- [Acknowledgements](#acknowledgements)
 - [License](#license)
+
+---
+
+## Local or cloud?
+
+| | Local (USB dongle) | Cloud |
+|---|---|---|
+| Works without internet | Yes | No |
+| Calyps'HOME box needed | No | Yes |
+| Calyps'HOME account needed | No | Yes |
+| Calyps'HOME mobile app | No longer controls the shutters | Works |
+| Original remotes | Work | Work |
+| Where the dongle goes | On Home Assistant, within radio range of the shutters | On the box |
+
+Pairings are stored in the dongle and in the motors: shutters already linked to the box work locally **without pairing them again**. You can go back to the cloud at any time by returning the dongle to the box.
 
 ---
 
 ## Features
 
-- Automatic discovery of the account's shutters (hidden objects are skipped).
+- **Local control** with the Neosol 868 MHz USB dongle, detected automatically by Home Assistant.
+- **Switch between cloud and local** from "Reconfigure", keeping entities, automations and history.
+- **Linking assistant**: each dongle channel moves its shutter for 2 seconds so you can identify it.
+- **Control mode** and **USB dongle status** entities, usable in your automations.
 - One `cover` entity per shutter with **Open / Close / Stop** and **precise positioning** (0–100%).
 - Position estimation from travel time, with an automatic `STOP` when reaching an intermediate position.
-- **"Favorite position" button** (`FAV_CALL_1`) to recall the position stored in the motor, created only if the shutter supports it.
-- **Configuration sliders** per shutter: up travel time, down travel time, and the percentage matching the favorite position.
+- **"Favorite position" button** to recall the position stored in the motor.
+- **Per-shutter settings**: up travel time, down travel time, favorite position percentage.
+- Restores the last estimated position and settings after a restart.
+- Cloud mode: automatic shutter discovery, token renewal and guided re-authentication if the password changes.
 - Fully **translated interface (English / French)**, entity names included.
-- Restores the last estimated position and settings after a Home Assistant restart.
-- JWT token handling (~6 h) with automatic refresh and transparent re-login on expiry.
-- **Guided re-authentication**: if the password changes, Home Assistant prompts for the new login and password without removing the integration.
 
 ---
 
 ## Screenshots
 
-**Shutters discovered by the integration** — one device per shutter, with its entities:
+All names and addresses shown are fictional.
+
+**The integration in local mode**: the title and the main device show which mode is in use.
 
 <p align="center">
-  <img src="images/integration-devices.png" width="80%" alt="List of shutters discovered by the Calyps'HOME integration">
+  <img src="images/integration-devices-en.png" width="85%" alt="Calyps'HOME integration page in local mode">
 </p>
 
-**Shutter detail** — controls (open / stop / close, favorite position), travel-time settings and activity history:
+**The main device**: control mode and USB dongle status.
 
 <p align="center">
-  <img src="images/device-detail.png" width="90%" alt="Shutter page: controls, travel-time configuration and activity">
+  <img src="images/local-device-en.png" width="85%" alt="Main device: USB dongle connected, local mode">
+</p>
+
+**A shutter**: controls, favorite position and travel times.
+
+<p align="center">
+  <img src="images/device-detail-en.png" width="85%" alt="Shutter page: controls and settings">
 </p>
 
 ---
 
-## Entities created per shutter
+## Entities created
 
 Names are **localized to the Home Assistant language** (English examples below).
+
+**For each shutter**
 
 | Entity | Type | Purpose |
 |--------|------|---------|
 | `<shutter>` | Cover | Open / close / stop / position control |
-| `<shutter> Favorite position` | Button | Recall the motor's favorite position (`FAV_CALL_1`) |
-| `<shutter> Up travel time` | Number (3–120 s) | Full travel time when opening (position estimation) |
-| `<shutter> Down travel time` | Number (3–120 s) | Full travel time when closing |
+| `<shutter> Favorite position` | Button | Recalls the motor's favorite position |
+| `<shutter> Up travel time` | Number (3–120 s) | Full upward travel time (position estimation) |
+| `<shutter> Down travel time` | Number (3–120 s) | Full downward travel time |
 | `<shutter> Favorite position (%)` | Number (0–100%) | Percentage assigned to the favorite position to re-sync the estimate |
 
-The favorite button and slider are only created for shutters exposing the `FAV_CALL_1` action. All these entities are grouped under a single device (`manufacturer`: Profalux / Avidsen, `model`: Volet Neosol 868).
+In cloud mode, the "favorite position" button and slider are only created for shutters exposing the `FAV_CALL_1` action.
+
+**For the installation** ("Calyps'HOME" device)
+
+| Entity | Type | Purpose |
+|--------|------|---------|
+| `Control mode` | Sensor (diagnostic) | `local` or `cloud` |
+| `USB dongle` | Binary sensor (diagnostic) | Connected or not; local mode only |
+
+Example alert when the dongle stops responding (adapt the entity IDs):
+
+```yaml
+alias: "Shutters: USB dongle disconnected"
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.calyps_home_usb_dongle
+    to: "off"
+    for: "00:02:00"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: "Shutters"
+      message: "The Neosol USB dongle is not responding: the shutters cannot be controlled."
+mode: single
+```
 
 ---
 
@@ -116,15 +175,42 @@ If the integration does not show up in the search yet, add it as a custom reposi
 
 ## Configuration
 
-1. **Settings → Devices & services → Add integration**.
-2. Search for **Calyps'HOME**.
-3. Enter the **email** and **password** of your Calyps'HOME account (identical to the mobile app).
+In **Settings → Devices & services → Add integration**, search for **Calyps'HOME**, then choose the mode.
+
+> **Already using the integration with the cloud?** Do not add a new entry, follow [Switching from cloud to local](#switching-from-cloud-to-local).
+
+### Local mode (USB dongle)
+
+1. Unplug the dongle from the Calyps'HOME box **without deleting the shutters** in the app, and plug it into the machine running Home Assistant.
+2. Choose **868 MHz USB dongle (local)** and confirm the port, detected automatically.
+3. For each channel, move the shutter for 2 seconds, pick its name, then save.
+4. Check the summary and submit.
+5. Close all shutters fully once to re-sync their position.
 
 <p align="center">
-  <img src="images/config-flow.png" width="60%" alt="Calyps'HOME login screen">
+  <img src="images/local-setup-en.png" width="100%" alt="Local setup steps: mode, port, identifying a shutter, summary">
 </p>
 
-An account can only be configured once. Shutters are then created automatically.
+#### Home Assistant in a virtual machine
+
+The dongle must be passed through to the virtual machine. Example with Proxmox, on the node the dongle is plugged into:
+
+```bash
+qm set VMID -usb0 host=10c4:0003
+qm shutdown VMID && qm start VMID
+```
+
+A **full shutdown** of the virtual machine is often required: restarting Home Assistant is not enough. The virtual machine must then stay on that node.
+
+### Cloud mode
+
+Choose **Calyps'HOME account (cloud)** and enter the **email** and **password** used in the mobile app. Shutters are created automatically.
+
+<p align="center">
+  <img src="images/config-flow-en.png" width="45%" alt="Calyps'HOME account form">
+</p>
+
+The **Device ID** field is optional: it is only needed if Avidsen refuses the sign-in because too many devices are linked to the account.
 
 ### Setting travel times
 
@@ -141,15 +227,28 @@ The `Favorite position (%)` slider indicates the percentage matching the positio
 
 ---
 
+## Switching from cloud to local
+
+1. Update the integration and restart Home Assistant.
+2. Move the dongle from the box to Home Assistant.
+3. On the Calyps'HOME entry: **⋮ menu → Reconfigure → 868 MHz USB dongle (local)**.
+4. Link each channel to the matching shutter in the list.
+
+Entities keep their IDs: automations, groups, dashboards and history keep working. The switch works even when the Avidsen cloud is unreachable.
+
+**To go back to the cloud**: return the dongle to the box, then **⋮ → Reconfigure → Calyps'HOME account (cloud)**.
+
+---
+
 ## How position estimation works
 
-The Avidsen cloud exposes no position feedback. On each command, the integration:
+Neither the cloud nor the USB dongle reports a position: the radio link is one-way. For each command, the integration:
 
-1. sends the action (`OPEN`, `CLOSE`, `STOP`, `FAV_CALL_1`);
+1. sends the action (open, close, stop, favorite position);
 2. starts a timer (1 s tick) that interpolates the position from the configured travel time;
 3. sends an automatic `STOP` when the target is an intermediate position.
 
-As a result, the displayed position is an **estimate**. Desynchronization can occur after a command issued outside Home Assistant (physical remote, mobile app) or after a power cut. A full open or close re-syncs the estimate.
+The displayed position is therefore an **estimate**. It can drift after a command issued outside Home Assistant (physical remote, mobile app) or after a motor power cut. A full open or close re-syncs it.
 
 ---
 
@@ -160,30 +259,27 @@ Calypshome-ha/
 ├── custom_components/
 │   └── calypshome/
 │       ├── __init__.py
-│       ├── api.py
+│       ├── api.py             (cloud client)
+│       ├── local.py           (USB dongle client)
+│       ├── entity.py
+│       ├── binary_sensor.py
 │       ├── button.py
 │       ├── config_flow.py
 │       ├── const.py
 │       ├── cover.py
 │       ├── number.py
+│       ├── sensor.py
+│       ├── icons.json
 │       ├── manifest.json
-│       ├── brand/
-│       │   ├── icon.png
-│       │   └── icon@2x.png
 │       ├── strings.json
-│       └── translations/
-│           ├── en.json
-│           └── fr.json
-├── .github/workflows/  (hacs, hassfest, release)
+│       ├── brand/
+│       └── translations/      (en, fr)
+├── .github/workflows/         (hacs, hassfest, release)
 ├── images/
-│   ├── config-flow.png
-│   ├── device-detail.png
-│   └── integration-devices.png
-├── .gitignore
 ├── hacs.json
 ├── LICENSE
-├── README.md          (French)
-└── README.en.md       (English)
+├── README.md                  (français)
+└── README.en.md               (English)
 ```
 
 ---
@@ -191,19 +287,31 @@ Calypshome-ha/
 ## Known limitations
 
 - **Estimated, not measured position**: depends on the accuracy of travel times and can drift if the shutter is operated by other means.
-- **Cloud only**: requires access to the Avidsen servers; no local control.
-- **Avidsen device limit**: the account is tied to a limited number of devices (`too_much_mobiles` error).
-
-> **About the device identifier**
-> Home Assistant registers with Avidsen using a **stable `deviceID` derived from the login** (generated via `uuid5`). It stays identical across restarts, which avoids creating a new device on every startup and triggering the `too_much_mobiles` error. No personal hardware identifier is used or stored.
+- **No movement confirmation**: an accepted command means it was sent, not that the shutter moved.
+- **Only one dongle reference validated**: `MAI-DONGLE868-1A`. Other Neosol 868 dongles may work, without guarantee.
+- **Pairing not included**: in local mode, the integration uses the shutters already linked to the dongle. Add a new shutter with the box and the app first, then use "Reconfigure".
+- **Radio range**: in local mode, the dongle must be within range of the shutters. A USB extension cable helps keep it away from metal and other radio dongles.
+- **Avidsen device limit** (cloud mode): an account accepts a limited number of devices. The integration uses a stable ID derived from the login, so it does not register a new device at each start.
 
 ---
 
 ## Troubleshooting
 
+**Local mode**
+
+- **"No dongle detected"**: check the connection. In a virtual machine, pass the dongle through, then shut the machine down completely and start it again.
+- **"Cannot read the dongle"**: check that no other program is using the port, and that it is not a Zigbee dongle.
+- **Shutters unavailable**: the dongle stopped responding. They come back on their own about a minute after it is plugged in again.
+- **A shutter does not react**: move the dongle closer, or use a USB extension cable.
+
+**Cloud mode**
+
 - **"Invalid credentials"**: check email / password in the Calyps'HOME mobile app.
 - **"Cannot reach the server"**: network issue or Avidsen cloud unavailability.
-- **`too_much_mobiles` error**: Avidsen device limit reached; remove an unused device from the mobile app, or contact support, then reload the integration.
+- **"Too many devices are linked to this account"**: remove an unused device, contact Avidsen support, or enter a device ID the account already knows.
+
+**Both modes**
+
 - **Inconsistent position**: run a full open or close to re-sync the estimate, and fine-tune the travel times.
 
 For detailed logs, add to `configuration.yaml`:
@@ -219,6 +327,12 @@ logger:
 ## Contributing
 
 Issues and pull requests are welcome. Please describe your shutter model and the observed behavior (`debug`-level logs if possible).
+
+---
+
+## Acknowledgements
+
+Local mode is built on [pyneosol](https://github.com/bbayszczak/pyneosol) by Benoit Bayszczak, who documented the Neosol dongle protocol.
 
 ---
 
