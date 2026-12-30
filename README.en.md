@@ -342,6 +342,7 @@ Calypshome-ha/
 - **Only one dongle reference validated**: `MAI-DONGLE868-1A`. Other Neosol 868 dongles may work, without guarantee.
 - **The original remote is required** to add a shutter to the dongle. The procedure comes from the `pyneosol` documentation, where it is validated; it may differ depending on the remote.
 - **No removal from the dongle**: removing a shutter from Home Assistant does not erase its pairing in the motor.
+- **Commands sent one second apart** (local mode): the dongle transmits one command at a time. A group command therefore starts the shutters one after another, and a "stop" takes priority.
 - **Radio range**: in local mode, the dongle must be within range of the shutters. A USB extension cable helps keep it away from metal and other radio dongles.
 - **Avidsen device limit** (cloud mode): an account accepts a limited number of devices. The integration uses a stable ID derived from the login, so it does not register a new device at each start.
 

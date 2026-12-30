@@ -10,6 +10,7 @@ import logging
 import os
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from pyneosol import Action, Dongle, DongleNotFoundError, NeosolError, find_ports
@@ -24,6 +25,10 @@ CHECK_INTERVAL = timedelta(seconds=60)
 
 OPEN_RETRIES = 3
 OPEN_RETRY_DELAY = 0.3
+
+# Pause entre deux emissions, en secondes. La cle repond "OK" sans attendre la fin de
+# l'emission radio : des ordres trop rapproches risquent de se perdre.
+SEND_GAP = 1.0
 
 FAVORITE_ACTION = "FAV_CALL_1"
 
@@ -74,6 +79,15 @@ async def async_open_dongle(port: str) -> Dongle:
     return await Dongle.open(port)
 
 
+@dataclass(eq=False)
+class _Order:
+    """Ordre en attente d'emission."""
+
+    channel: int
+    action: str
+    done: asyncio.Future[bool]
+
+
 class CalypshomeLocalApi:
     """Meme interface que CalypshomeApi, mais par la cle USB."""
 
@@ -87,6 +101,9 @@ class CalypshomeLocalApi:
         self._listeners: set[Callable[[], None]] = set()
         self._unsub_check: CALLBACK_TYPE | None = None
         self._closed = False
+        self._pending: list[_Order] = []
+        self._sender: asyncio.Task[None] | None = None
+        self._next_send = 0.0
         self.available = False
 
     @property
@@ -107,6 +124,10 @@ class CalypshomeLocalApi:
         if self._unsub_check is not None:
             self._unsub_check()
             self._unsub_check = None
+        if self._sender is not None:
+            self._sender.cancel()
+            await asyncio.wait([self._sender])
+        self._discard(self._pending)
         async with self._connect_lock:
             await self._drop()
 
@@ -118,11 +139,57 @@ class CalypshomeLocalApi:
         ]
 
     async def send_action(self, object_id: int | str, action: str) -> bool:
-        """Emet une action. En cas de panne du lien, rouvre la cle et reessaie une fois."""
+        """Met une action en file et attend son emission.
+
+        Renvoie False si l'emission a echoue, ou si un ordre plus recent pour le meme
+        volet a remplace celui-ci avant son depart.
+        """
         channel = self._channels.get(object_id)
         if channel is None or action not in ACTIONS:
             _LOGGER.error("Volet ou action inconnus : %s %s", object_id, action)
             return False
+        if self._closed:
+            return False
+        # Un seul ordre en attente par volet : apres un STOP, une fermeture encore en
+        # file ne doit plus partir.
+        self._discard([o for o in self._pending if o.channel == channel])
+        order = _Order(channel, action, self._hass.loop.create_future())
+        self._pending.append(order)
+        if self._sender is None or self._sender.done():
+            self._sender = self._hass.async_create_background_task(
+                self._async_send_pending(), "calypshome file d'attente"
+            )
+        return await order.done
+
+    def _discard(self, orders: list[_Order]) -> None:
+        """Retire des ordres de la file sans les emettre."""
+        for order in list(orders):
+            self._pending.remove(order)
+            if not order.done.done():
+                order.done.set_result(False)
+
+    async def _async_send_pending(self) -> None:
+        """Emet les ordres un par un, espaces de SEND_GAP, les STOP d'abord."""
+        loop = self._hass.loop
+        while self._pending:
+            # attendre avant de choisir : un STOP arrive entre-temps passe devant
+            if (delay := self._next_send - loop.time()) > 0:
+                await asyncio.sleep(delay)
+                continue
+            order = next((o for o in self._pending if o.action == "STOP"), self._pending[0])
+            self._pending.remove(order)
+            if order.done.done():  # appelant annule
+                continue
+            sent = False
+            try:
+                sent = await self._async_emit(order.channel, order.action)
+            finally:
+                self._next_send = loop.time() + SEND_GAP
+                if not order.done.done():
+                    order.done.set_result(sent)
+
+    async def _async_emit(self, channel: int, action: str) -> bool:
+        """Emet une trame. En cas de panne du lien, rouvre la cle et reessaie une fois."""
         for attempt in (1, 2):
             dongle: Dongle | None = None
             try:

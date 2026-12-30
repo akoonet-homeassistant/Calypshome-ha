@@ -97,6 +97,7 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
         self._move_start_ts = 0.0
         self._move_start_pos = 100
         self._target_pos: int | None = None
+        self._orders = 0  # ordres demandes, pas encore emis
         self._unsub_tick = None
 
         self._attr_device_info = DeviceInfo(
@@ -125,7 +126,7 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
 
     async def async_go_favorite(self, favorite_position: int) -> None:
         """Rappelle la position favorite du moteur et recale la position estimee."""
-        if await self._api.send_action(self._object_id, "FAV_CALL_1"):
+        if await self._async_send("FAV_CALL_1"):
             # le moteur va a sa position memorisee : on stoppe toute estimation
             # en cours et on force la position connue fournie par l'utilisateur.
             self._finish_move()
@@ -156,16 +157,24 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
 
     # ----- commandes -----
 
+    async def _async_send(self, action: str) -> bool:
+        """Envoie un ordre ; en mode local, il peut attendre son tour."""
+        self._orders += 1
+        try:
+            return await self._api.send_action(self._object_id, action)
+        finally:
+            self._orders -= 1
+
     async def async_open_cover(self, **kwargs) -> None:
-        if await self._api.send_action(self._object_id, "OPEN"):
+        if await self._async_send("OPEN"):
             self._start_move(+1, target=100)
 
     async def async_close_cover(self, **kwargs) -> None:
-        if await self._api.send_action(self._object_id, "CLOSE"):
+        if await self._async_send("CLOSE"):
             self._start_move(-1, target=0)
 
     async def async_stop_cover(self, **kwargs) -> None:
-        if await self._api.send_action(self._object_id, "STOP"):
+        if await self._async_send("STOP"):
             self._finish_move()
 
     async def async_set_cover_position(self, **kwargs) -> None:
@@ -174,7 +183,7 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
             return
         direction = +1 if target > self._position else -1
         action = "OPEN" if direction > 0 else "CLOSE"
-        if await self._api.send_action(self._object_id, action):
+        if await self._async_send(action):
             self._start_move(direction, target=target)
 
     # ----- estimation de position par minuterie -----
@@ -197,8 +206,9 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
         if not self._moving:
             return
         self._update_position()
-        # arret automatique a l'arrivee
-        if self._target_pos is not None:
+        # arret automatique a l'arrivee, sauf si un ordre plus recent attend son tour :
+        # le STOP le remplacerait dans la file
+        if self._target_pos is not None and not self._orders:
             if (self._move_dir > 0 and self._position >= self._target_pos) or (
                 self._move_dir < 0 and self._position <= self._target_pos
             ):

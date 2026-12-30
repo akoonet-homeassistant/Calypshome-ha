@@ -342,6 +342,7 @@ Calypshome-ha/
 - **Une seule référence de clé validée** : `MAI-DONGLE868-1A`. Les autres clés Neosol 868 fonctionnent peut-être, sans garantie.
 - **Télécommande d'origine indispensable** pour ajouter un volet à la clé. La procédure vient de la documentation de `pyneosol`, où elle est validée ; elle peut différer selon la télécommande.
 - **Pas de suppression dans la clé** : retirer un volet de Home Assistant n'efface pas son appairage dans le moteur.
+- **Ordres espacés d'une seconde** (mode local) : la clé émet un ordre à la fois. Une commande groupée fait donc partir les volets l'un après l'autre, et un « stop » passe en priorité.
 - **Portée radio** : en mode local, la clé doit être à portée des volets. Une rallonge USB aide à l'éloigner du métal et des autres clés radio.
 - **Limite d'appareils Avidsen** (mode cloud) : un compte accepte un nombre restreint d'appareils. L'intégration utilise un identifiant stable, dérivé du login, pour ne pas en déclarer un nouveau à chaque démarrage.
 
