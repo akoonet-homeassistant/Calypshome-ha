@@ -18,6 +18,6 @@ def hub_device_info(entry: ConfigEntry) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
         name="Calyps'HOME",
-        manufacturer="Stellal / Profalux" if local else "Avidsen",
+        manufacturer="Stella / Profalux" if local else "Avidsen",
         model="Neosol 868 USB (local)" if local else "Calyps'HOME (cloud)",
     )

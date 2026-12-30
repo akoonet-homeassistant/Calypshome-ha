@@ -9,7 +9,7 @@
 
 Intégration personnalisée (custom component) permettant de piloter des **volets roulants Profalux Neosol 868** depuis Home Assistant, au choix :
 
-- **en local**, avec la clé USB radio 868 MHz livrée avec la box, branchée directement sur Home Assistant : ni internet, ni box, ni compte ;
+- **en local**, avec la clé USB radio 868 MHz Neosol, branchée directement sur Home Assistant : ni internet, ni box, ni compte ;
 - **par le cloud** Calyps'HOME / Avidsen, avec les identifiants de l'application mobile.
 
 Dans les deux cas, les volets ne renvoient pas leur position réelle : l'intégration **l'estime par minuterie** (temps de course réglable par volet), ce qui permet d'exposer des entités `cover` avec position en pourcentage.
@@ -30,7 +30,7 @@ Dans les deux cas, les volets ne renvoient pas leur position réelle : l'intégr
 
 **Installation et utilisation à vos propres risques.** Ce projet est fourni « tel quel », sans aucune garantie de fonctionnement, de fiabilité ou d'adéquation à un usage particulier — y compris concernant le pilotage réel de vos volets. Aucune garantie n'est non plus assurée sur les modifications de code éventuellement apportées (par vous-même ou par des tiers).
 
-Projet non affilié à Avidsen, Profalux ni Stellal. L'API cloud et le protocole de la clé USB sont non documentés par leurs fabricants et peuvent évoluer ou cesser de fonctionner sans préavis.
+Projet non affilié à Avidsen, Profalux ni Stella Advanced Technology. L'API cloud et le protocole de la clé USB sont non documentés par leurs fabricants et peuvent évoluer ou cesser de fonctionner sans préavis.
 
 ---
 
@@ -43,6 +43,7 @@ Projet non affilié à Avidsen, Profalux ni Stellal. L'API cloud et le protocole
 - [Entités créées](#entités-créées)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Enregistrer les volets dans la clé](#enregistrer-les-volets-dans-la-clé)
 - [Passer du cloud au local](#passer-du-cloud-au-local)
 - [Fonctionnement de l'estimation de position](#fonctionnement-de-lestimation-de-position)
 - [Structure du dépôt](#structure-du-dépôt)
@@ -65,7 +66,7 @@ Projet non affilié à Avidsen, Profalux ni Stellal. L'API cloud et le protocole
 | Télécommandes d'origine | Fonctionnent | Fonctionnent |
 | Emplacement de la clé | Sur Home Assistant, à portée radio des volets | Sur la box |
 
-Les appairages sont enregistrés dans la clé et dans les moteurs : les volets déjà associés à la box fonctionnent en local **sans nouvel appairage**. On peut revenir au cloud à tout moment en remettant la clé sur la box.
+Les appairages sont enregistrés dans la clé et dans les moteurs : les volets déjà associés à la box fonctionnent en local **sans nouvel appairage**. Avec une clé neuve, chaque volet s'ajoute avec sa télécommande d'origine : voir [Enregistrer les volets dans la clé](#enregistrer-les-volets-dans-la-clé). On peut revenir au cloud à tout moment en remettant la clé sur la box.
 
 ---
 
@@ -73,6 +74,7 @@ Les appairages sont enregistrés dans la clé et dans les moteurs : les volets d
 
 - **Pilotage local** par la clé USB Neosol 868 MHz, détectée automatiquement par Home Assistant.
 - **Bascule cloud ↔ local** par « Reconfigurer », en conservant entités, automatisations et historiques.
+- **Ajout d'un volet sans la box** : un assistant guide l'appairage avec la télécommande d'origine.
 - **Assistant d'association** : chaque canal de la clé fait bouger son volet 2 secondes pour l'identifier.
 - **Indicateur de mode** et **état de la clé USB**, utilisables dans vos automatisations.
 - Entité `cover` par volet avec **Ouvrir / Fermer / Stop** et **positionnement précis** (0–100 %).
@@ -181,15 +183,14 @@ Dans **Paramètres → Appareils et services → Ajouter une intégration**, rec
 
 ### Mode local (clé USB)
 
-1. Débranchez la clé de la box Calyps'HOME **sans supprimer les volets** dans l'application, et branchez-la sur la machine qui héberge Home Assistant.
+1. Branchez la clé sur la machine qui héberge Home Assistant.
 2. Choisissez **Clé USB 868 MHz (local)** et validez le port, détecté automatiquement.
-3. Pour chaque canal, faites bouger le volet 2 secondes, choisissez son nom, puis enregistrez.
-4. Vérifiez le récapitulatif et validez.
-5. Lancez une fermeture complète de tous les volets pour recaler leur position.
+3. Enregistrez vos volets, selon votre point de départ :
 
-<p align="center">
-  <img src="images/local-setup.png" width="100%" alt="Étapes de la configuration locale : mode, port, identification d'un volet, récapitulatif">
-</p>
+| Votre situation | Quoi faire |
+|---|---|
+| **La clé vient d'une box** déjà utilisée | [Cas 1 : reconnaître les volets](#cas-1--la-clé-vient-dune-box) |
+| **La clé est neuve**, ou il manque un volet | [Cas 2 : ajouter un volet avec sa télécommande](#cas-2--clé-neuve-ou-nouveau-volet) |
 
 #### Home Assistant en machine virtuelle
 
@@ -227,12 +228,62 @@ Le curseur `Position favorite (%)` indique à quel pourcentage correspond la pos
 
 ---
 
+## Enregistrer les volets dans la clé
+
+La clé possède 50 canaux. Chaque volet enregistré occupe un canal, et la clé ne connaît pas le nom des volets : c'est vous qui les nommez dans Home Assistant.
+
+### Cas 1 : la clé vient d'une box
+
+Vos volets sont déjà dans la clé, il suffit de les reconnaître.
+
+1. Débranchez la clé de la box **sans supprimer les volets** dans l'application, et branchez-la sur Home Assistant.
+2. Choisissez **Reconnaître les volets de la clé**.
+3. Pour chaque canal, faites bouger le volet 2 secondes, donnez-lui son nom, puis enregistrez. Si rien ne bouge, choisissez **Ignorer ce canal**.
+4. Choisissez **Terminer**, vérifiez le récapitulatif et validez.
+
+<p align="center">
+  <img src="images/local-setup.png" width="100%" alt="Reconnaître les volets : mode, port, identification d'un volet, récapitulatif">
+</p>
+
+### Cas 2 : clé neuve ou nouveau volet
+
+La clé apprend un volet à la fois, grâce à **la télécommande d'origine de ce volet**. Il n'y a besoin ni de la box, ni de l'application, ni d'un compte.
+
+**Il vous faut** : la télécommande qui pilote déjà le volet, et la clé à portée radio de celui-ci.
+
+1. Avec la télécommande, arrêtez le volet **à mi-hauteur**.
+2. Dans l'assistant, validez l'écran **Ajouter un volet (1/2)**. Vous avez alors **60 secondes**.
+3. Sur la télécommande d'origine :
+   1. **montée**, jusqu'en haut ;
+   2. **descente**, environ 4 lattes ;
+   3. **stop** ;
+   4. **montée**, jusqu'en haut.
+4. Attendez la fin de la minute sans utiliser d'autre volet, puis validez.
+5. Essayez le volet. S'il bouge, donnez-lui un nom et enregistrez.
+6. Choisissez **Ajouter un volet avec sa télécommande** pour le suivant, ou **Terminer**.
+
+<p align="center">
+  <img src="images/local-pairing.png" width="100%" alt="Ajouter un volet : préparation, séquence à la télécommande, essai, volet suivant">
+</p>
+
+**Bon à savoir**
+
+- La télécommande d'origine **continue de fonctionner**. Seul le volet qu'elle commande est ajouté.
+- **Le volet ne répond pas ?** Choisissez **Ignorer ce canal**, puis recommencez : le même canal est réutilisé.
+- **Une télécommande qui pilote plusieurs volets** : la séquence doit être faite sur un seul volet à la fois.
+- Certaines télécommandes ont un sélecteur `P`/`N` et une procédure différente, **non testée** avec cette intégration.
+- **Pour ajouter un volet plus tard** : **⋮ → Reconfigurer → Clé USB**, puis **Ajouter un volet avec sa télécommande**. Les volets déjà enregistrés sont conservés.
+
+Une fois les volets enregistrés, lancez une fermeture complète pour recaler leur position, puis [réglez les temps de course](#réglage-des-temps-de-course).
+
+---
+
 ## Passer du cloud au local
 
 1. Mettez l'intégration à jour et redémarrez Home Assistant.
 2. Déplacez la clé de la box vers Home Assistant.
 3. Sur l'entrée Calyps'HOME : menu **⋮ → Reconfigurer → Clé USB 868 MHz (local)**.
-4. Associez chaque canal au volet correspondant dans la liste.
+4. Choisissez **Reconnaître les volets de la clé**, et associez chaque canal au volet correspondant dans la liste.
 
 Les entités gardent leurs identifiants : automatisations, groupes, tableaux de bord et historiques continuent de fonctionner. Cette bascule fonctionne même si le cloud Avidsen est injoignable.
 
@@ -289,7 +340,8 @@ Calypshome-ha/
 - **Position estimée, non mesurée** : dépend de la justesse des temps de course et peut dériver si le volet est piloté par un autre moyen.
 - **Aucune confirmation de mouvement** : une commande acceptée signifie qu'elle a été envoyée, pas que le volet a bougé.
 - **Une seule référence de clé validée** : `MAI-DONGLE868-1A`. Les autres clés Neosol 868 fonctionnent peut-être, sans garantie.
-- **Appairage non inclus** : en mode local, l'intégration utilise les volets déjà associés à la clé. Un nouveau volet s'ajoute d'abord avec la box et l'application, puis par « Reconfigurer ».
+- **Télécommande d'origine indispensable** pour ajouter un volet à la clé. La procédure vient de la documentation de `pyneosol`, où elle est validée ; elle peut différer selon la télécommande.
+- **Pas de suppression dans la clé** : retirer un volet de Home Assistant n'efface pas son appairage dans le moteur.
 - **Portée radio** : en mode local, la clé doit être à portée des volets. Une rallonge USB aide à l'éloigner du métal et des autres clés radio.
 - **Limite d'appareils Avidsen** (mode cloud) : un compte accepte un nombre restreint d'appareils. L'intégration utilise un identifiant stable, dérivé du login, pour ne pas en déclarer un nouveau à chaque démarrage.
 
@@ -302,6 +354,7 @@ Calypshome-ha/
 - **« Aucune clé détectée »** : vérifier le branchement. En machine virtuelle, transmettre la clé puis arrêter complètement la machine avant de la relancer.
 - **« Impossible de lire la clé »** : vérifier qu'aucun autre programme n'utilise ce port, et qu'il ne s'agit pas d'une clé Zigbee.
 - **Volets indisponibles** : la clé ne répond plus. Ils reviennent seuls environ une minute après le rebranchement.
+- **L'ajout d'un volet échoue** : vérifier que la télécommande pilote bien ce volet, partir de la mi-hauteur, faire toute la séquence en moins de 60 secondes, et rapprocher la clé.
 - **Un volet ne réagit pas** : rapprocher la clé, ou utiliser une rallonge USB.
 
 **Mode cloud**

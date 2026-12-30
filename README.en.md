@@ -9,7 +9,7 @@
 
 Custom integration to control **Profalux Neosol 868 roller shutters** from Home Assistant, either:
 
-- **locally**, with the 868 MHz radio USB dongle supplied with the box, plugged straight into Home Assistant: no internet, no box, no account;
+- **locally**, with the Neosol 868 MHz radio USB dongle, plugged straight into Home Assistant: no internet, no box, no account;
 - **through the cloud** (Calyps'HOME / Avidsen), with your mobile app credentials.
 
 In both cases the shutters never report their real position: the integration **estimates it with a timer** (per-shutter travel time), which makes `cover` entities with a percentage position possible.
@@ -30,7 +30,7 @@ In both cases the shutters never report their real position: the integration **e
 
 **Install and use at your own risk.** This project is provided "as is", with no guarantee of proper operation, reliability, or fitness for any particular purpose — including actually controlling your shutters correctly. No guarantee is provided either regarding any code modifications that may be made (by the maintainer or by third parties).
 
-Project not affiliated with Avidsen, Profalux or Stellal. Neither the cloud API nor the USB dongle protocol is documented by its manufacturer, and both may change or stop working without notice.
+Project not affiliated with Avidsen, Profalux or Stella Advanced Technology. Neither the cloud API nor the USB dongle protocol is documented by its manufacturer, and both may change or stop working without notice.
 
 ---
 
@@ -43,6 +43,7 @@ Project not affiliated with Avidsen, Profalux or Stellal. Neither the cloud API 
 - [Entities created](#entities-created)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Registering shutters in the dongle](#registering-shutters-in-the-dongle)
 - [Switching from cloud to local](#switching-from-cloud-to-local)
 - [How position estimation works](#how-position-estimation-works)
 - [Repository structure](#repository-structure)
@@ -65,7 +66,7 @@ Project not affiliated with Avidsen, Profalux or Stellal. Neither the cloud API 
 | Original remotes | Work | Work |
 | Where the dongle goes | On Home Assistant, within radio range of the shutters | On the box |
 
-Pairings are stored in the dongle and in the motors: shutters already linked to the box work locally **without pairing them again**. You can go back to the cloud at any time by returning the dongle to the box.
+Pairings are stored in the dongle and in the motors: shutters already linked to the box work locally **without pairing them again**. With a new dongle, each shutter is added with its original remote: see [Registering shutters in the dongle](#registering-shutters-in-the-dongle). You can go back to the cloud at any time by returning the dongle to the box.
 
 ---
 
@@ -73,6 +74,7 @@ Pairings are stored in the dongle and in the motors: shutters already linked to 
 
 - **Local control** with the Neosol 868 MHz USB dongle, detected automatically by Home Assistant.
 - **Switch between cloud and local** from "Reconfigure", keeping entities, automations and history.
+- **Add a shutter without the box**: an assistant guides you through pairing with the original remote.
 - **Linking assistant**: each dongle channel moves its shutter for 2 seconds so you can identify it.
 - **Control mode** and **USB dongle status** entities, usable in your automations.
 - One `cover` entity per shutter with **Open / Close / Stop** and **precise positioning** (0–100%).
@@ -181,15 +183,14 @@ In **Settings → Devices & services → Add integration**, search for **Calyps'
 
 ### Local mode (USB dongle)
 
-1. Unplug the dongle from the Calyps'HOME box **without deleting the shutters** in the app, and plug it into the machine running Home Assistant.
+1. Plug the dongle into the machine running Home Assistant.
 2. Choose **868 MHz USB dongle (local)** and confirm the port, detected automatically.
-3. For each channel, move the shutter for 2 seconds, pick its name, then save.
-4. Check the summary and submit.
-5. Close all shutters fully once to re-sync their position.
+3. Register your shutters, depending on where you start from:
 
-<p align="center">
-  <img src="images/local-setup-en.png" width="100%" alt="Local setup steps: mode, port, identifying a shutter, summary">
-</p>
+| Your situation | What to do |
+|---|---|
+| **The dongle comes from a box** already in use | [Case 1: identify the shutters](#case-1-the-dongle-comes-from-a-box) |
+| **The dongle is new**, or a shutter is missing | [Case 2: add a shutter with its remote](#case-2-new-dongle-or-new-shutter) |
 
 #### Home Assistant in a virtual machine
 
@@ -227,12 +228,62 @@ The `Favorite position (%)` slider indicates the percentage matching the positio
 
 ---
 
+## Registering shutters in the dongle
+
+The dongle has 50 channels. Each registered shutter uses one channel, and the dongle does not know shutter names: you name them in Home Assistant.
+
+### Case 1: the dongle comes from a box
+
+Your shutters are already in the dongle, you only need to identify them.
+
+1. Unplug the dongle from the box **without deleting the shutters** in the app, and plug it into Home Assistant.
+2. Choose **Identify the shutters in the dongle**.
+3. For each channel, move the shutter for 2 seconds, name it, then save. If nothing moves, choose **Skip this channel**.
+4. Choose **Finish**, check the summary and submit.
+
+<p align="center">
+  <img src="images/local-setup-en.png" width="100%" alt="Identifying shutters: mode, port, identifying a shutter, summary">
+</p>
+
+### Case 2: new dongle or new shutter
+
+The dongle learns one shutter at a time, using **that shutter's original remote**. No box, app or account is needed.
+
+**You need**: the remote that already controls the shutter, and the dongle within radio range of it.
+
+1. With the remote, stop the shutter **halfway**.
+2. In the assistant, submit the **Add a shutter (1/2)** screen. You then have **60 seconds**.
+3. On the original remote:
+   1. **up**, all the way;
+   2. **down**, about 4 slats;
+   3. **stop**;
+   4. **up**, all the way.
+4. Wait for the minute to end without using any other shutter, then submit.
+5. Test the shutter. If it moves, name it and save.
+6. Choose **Add a shutter with its remote** for the next one, or **Finish**.
+
+<p align="center">
+  <img src="images/local-pairing-en.png" width="100%" alt="Adding a shutter: preparation, remote sequence, test, next shutter">
+</p>
+
+**Good to know**
+
+- The original remote **keeps working**. Only the shutter it controls is added.
+- **The shutter does not respond?** Choose **Skip this channel**, then try again: the same channel is reused.
+- **A remote that controls several shutters**: the sequence must be done on one shutter at a time.
+- Some remotes have a `P`/`N` switch and a different procedure, **not tested** with this integration.
+- **To add a shutter later**: **⋮ → Reconfigure → USB dongle**, then **Add a shutter with its remote**. Shutters already registered are kept.
+
+Once the shutters are registered, close them fully once to re-sync their position, then [set the travel times](#setting-travel-times).
+
+---
+
 ## Switching from cloud to local
 
 1. Update the integration and restart Home Assistant.
 2. Move the dongle from the box to Home Assistant.
 3. On the Calyps'HOME entry: **⋮ menu → Reconfigure → 868 MHz USB dongle (local)**.
-4. Link each channel to the matching shutter in the list.
+4. Choose **Identify the shutters in the dongle**, and link each channel to the matching shutter in the list.
 
 Entities keep their IDs: automations, groups, dashboards and history keep working. The switch works even when the Avidsen cloud is unreachable.
 
@@ -289,7 +340,8 @@ Calypshome-ha/
 - **Estimated, not measured position**: depends on the accuracy of travel times and can drift if the shutter is operated by other means.
 - **No movement confirmation**: an accepted command means it was sent, not that the shutter moved.
 - **Only one dongle reference validated**: `MAI-DONGLE868-1A`. Other Neosol 868 dongles may work, without guarantee.
-- **Pairing not included**: in local mode, the integration uses the shutters already linked to the dongle. Add a new shutter with the box and the app first, then use "Reconfigure".
+- **The original remote is required** to add a shutter to the dongle. The procedure comes from the `pyneosol` documentation, where it is validated; it may differ depending on the remote.
+- **No removal from the dongle**: removing a shutter from Home Assistant does not erase its pairing in the motor.
 - **Radio range**: in local mode, the dongle must be within range of the shutters. A USB extension cable helps keep it away from metal and other radio dongles.
 - **Avidsen device limit** (cloud mode): an account accepts a limited number of devices. The integration uses a stable ID derived from the login, so it does not register a new device at each start.
 
@@ -302,6 +354,7 @@ Calypshome-ha/
 - **"No dongle detected"**: check the connection. In a virtual machine, pass the dongle through, then shut the machine down completely and start it again.
 - **"Cannot read the dongle"**: check that no other program is using the port, and that it is not a Zigbee dongle.
 - **Shutters unavailable**: the dongle stopped responding. They come back on their own about a minute after it is plugged in again.
+- **Adding a shutter fails**: check that the remote controls that shutter, start from halfway, complete the whole sequence within 60 seconds, and move the dongle closer.
 - **A shutter does not react**: move the dongle closer, or use a USB extension cable.
 
 **Cloud mode**

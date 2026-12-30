@@ -45,7 +45,7 @@
       },
       "local_port": {
         "title": "868 MHz USB dongle",
-        "description": "Unplug the dongle from the Calyps'HOME box and plug it into Home Assistant. The Calyps'HOME app cannot control the shutters while the dongle is away from the box.\n\nThis step only reads the dongle: no shutter moves.",
+        "description": "Plug the dongle into Home Assistant. If it comes from a Calyps'HOME box, unplug it from the box: the app cannot control the shutters until you put it back.\n\nThis step only reads the dongle: no shutter moves.",
         "data": {
           "port": "Dongle port"
         },
@@ -55,7 +55,7 @@
       },
       "channel": {
         "title": "Which shutter is this?",
-        "description": "**Channel {channel}** ({index} of {total})\n\nMove the shutter to recognise it: it runs for 2 seconds, then stops. If it is already open, try moving it down. Repeat if needed, then pick the shutter and save.",
+        "description": "**Channel {channel}** ({index} of {total})\n\nMove the shutter to recognise it: it runs for 2 seconds, then stops. If it is already open, try moving it down. Repeat if needed, then pick the shutter and save.\n\nThe shutter does not move at all? Choose “Skip this channel”.",
         "data": {
           "action": "What to do?",
           "shutter": "Shutter"
@@ -107,6 +107,38 @@
         "data_description": {
           "device_id": "Only needed if Avidsen refuses a new device: reuse an ID your account already knows."
         }
+      },
+      "shutters": {
+        "title": "Your shutters",
+        "description": "The dongle holds **{count}** channel(s) already in use.",
+        "menu_options": {
+          "identify": "Identify the shutters in the dongle",
+          "pair": "Add a shutter with its remote"
+        },
+        "menu_option_descriptions": {
+          "identify": "The dongle comes from the box: your shutters are already registered.",
+          "pair": "For a shutter the dongle does not know yet. The others are kept."
+        }
+      },
+      "pair": {
+        "title": "Add a shutter (1/2)",
+        "description": "The dongle learns one shutter at a time, using **its original remote**. The remote will keep working.\n\n**Get ready:**\n\n1. Stand in front of the shutter with its remote.\n2. Stop the shutter **halfway**.\n3. Read the sequence below, then submit: you will have **60 seconds** to do it.\n\n**The sequence:** all the way up, down by about 4 slats, stop, all the way up."
+      },
+      "pair_remote": {
+        "title": "Add a shutter (2/2)",
+        "description": "**Go, you have 60 seconds.** On the shutter's original remote:\n\n1. **Up**, all the way.\n2. **Down**, about 4 slats.\n3. **Stop**.\n4. **Up**, all the way.\n\nDo not use any other shutter meanwhile. **One minute after the start**, submit to test the shutter."
+      },
+      "more": {
+        "title": "Another shutter?",
+        "description": "**{count}** shutter(s) ready, with their channel:\n\n{list}",
+        "menu_options": {
+          "pair": "Add a shutter with its remote",
+          "finish": "Finish"
+        },
+        "menu_option_descriptions": {
+          "pair": "Also choose this to retry a failed pairing.",
+          "finish": "Review the summary and save."
+        }
       }
     },
     "error": {
@@ -115,11 +147,12 @@
       "no_dongle": "No dongle detected. Check the connection. If Home Assistant is a virtual machine, pass the dongle through, then shut the machine down completely and start it again: restarting Home Assistant is not enough.",
       "not_a_dongle": "The device on this port is not a Neosol dongle.",
       "cannot_open": "Cannot read the dongle on this port.",
-      "no_channels": "This dongle has never controlled a shutter: they must be paired first.",
       "test_failed": "The dongle did not answer. Check that it is plugged in.",
       "name_required": "Pick or type a shutter to save.",
       "name_used": "This shutter is already linked to another channel.",
-      "too_many_devices": "Avidsen refused the sign-in: too many devices are linked to this account. Your password is not the problem. Enter a device ID that is already in use."
+      "too_many_devices": "Avidsen refused the sign-in: too many devices are linked to this account. Your password is not the problem. Enter a device ID that is already in use.",
+      "no_free_channel": "The dongle has no free channel left.",
+      "pair_wait": "The pairing minute is not over yet. Finish the sequence, wait, then submit again."
     },
     "abort": {
       "already_configured": "Already configured.",

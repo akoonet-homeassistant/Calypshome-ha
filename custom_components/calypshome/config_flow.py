@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -86,6 +87,10 @@ ACTION_SKIP = "skip"
 # Duree du mouvement d'essai : assez pour reconnaitre le volet, sans course complete.
 TEST_DURATION = 2.0
 
+# Le moteur ecoute sa telecommande environ 60 s apres la trame d'appairage. Rien ne doit
+# etre emis pendant ce temps : on garde une marge.
+PAIRING_WINDOW = 65.0
+
 
 def _is_local(entry: ConfigEntry) -> bool:
     return entry.data.get(CONF_MODE, MODE_CLOUD) == MODE_LOCAL
@@ -107,6 +112,10 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
         self._known: dict[int | str, str] = {}  # volets existants : id -> nom
         self._previous: dict[int, int | str] = {}  # canal -> id, association precedente
         self._assigned: list[dict[str, Any]] = []
+        self._used: list[int] = []  # canaux ayant deja emis
+        self._free: list[int] = []  # canaux jamais utilises
+        self._pair_channel: int | None = None  # canal en cours d'appairage
+        self._pair_deadline = 0.0
 
     @callback
     def async_remove(self) -> None:
@@ -273,21 +282,21 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self._open_dongle()
                 assert self._dongle is not None
                 info = await self._dongle.info()
-                channels = [c.index for c in await self._dongle.used_channels()]
+                channels = await self._dongle.channels()
             except NotADongleError:
                 errors["base"] = "not_a_dongle"
             except NeosolError as err:
                 _LOGGER.debug("Ouverture de la cle impossible : %s", err)
                 errors["base"] = "cannot_open"
             else:
-                if channels:
-                    self._uid = dongle_uid(info.serial_number)
-                    if self._entry is None:
-                        await self.async_set_unique_id(self._uid, raise_on_progress=False)
-                        self._abort_if_unique_id_configured()
-                    self._prepare_channels(channels)
-                    return await self.async_step_channel()
-                errors["base"] = "no_channels"
+                self._uid = dongle_uid(info.serial_number)
+                if self._entry is None:
+                    await self.async_set_unique_id(self._uid, raise_on_progress=False)
+                    self._abort_if_unique_id_configured()
+                self._used = [c.index for c in channels if c.is_used]
+                self._free = [c.index for c in channels if not c.is_used]
+                self._load_known()
+                return await self.async_step_shutters()
             await self._release_dongle()
 
         ports = await async_detected_ports(self.hass)
@@ -317,11 +326,105 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    def _prepare_channels(self, channels: list[int]) -> None:
-        """Prepare la liste des canaux et des volets deja connus."""
-        self._pending = list(channels)
-        self._total = len(channels)
+    async def async_step_shutters(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Reconnaitre les volets deja dans la cle, ou en appairer un."""
+        if not self._used:
+            return await self.async_step_pair()
+        return self.async_show_menu(
+            step_id="shutters",
+            menu_options=["identify", "pair"],
+            description_placeholders={"count": str(len(self._used))},
+        )
+
+    async def async_step_identify(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Passe en revue tous les canaux deja utilises."""
         self._assigned = []
+        self._pending = list(self._used)
+        self._total = len(self._pending)
+        return await self.async_step_channel()
+
+    # ----- appairage d'un volet, avec sa telecommande d'origine -----
+
+    async def async_step_pair(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Explique la preparation, puis ouvre la fenetre d'appairage."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            # un canal dont l'appairage a echoue est repris plutot que d'en user un autre
+            channel = self._pair_channel
+            if channel is None and self._free:
+                channel = self._free.pop(0)
+            if channel is None:
+                errors["base"] = "no_free_channel"
+            else:
+                self._pair_channel = channel
+                try:
+                    await self._open_dongle()
+                    assert self._dongle is not None
+                    await self._dongle.register(channel)
+                except NeosolError as err:
+                    _LOGGER.warning("Appairage du canal %s impossible : %s", channel, err)
+                    await self._release_dongle()
+                    errors["base"] = "test_failed"
+                else:
+                    self._pair_deadline = time.monotonic() + PAIRING_WINDOW
+                    return await self.async_step_pair_remote()
+        return self.async_show_form(
+            step_id="pair", data_schema=vol.Schema({}), errors=errors, last_step=False
+        )
+
+    async def async_step_pair_remote(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Sequence a faire a la telecommande ; attend la fin de la fenetre."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if time.monotonic() >= self._pair_deadline:
+                assert self._pair_channel is not None
+                self._pending = [self._pair_channel]
+                self._total = 1
+                return await self.async_step_channel()
+            errors["base"] = "pair_wait"
+        return self.async_show_form(
+            step_id="pair_remote",
+            data_schema=vol.Schema({}),
+            errors=errors,
+            last_step=False,
+        )
+
+    async def async_step_more(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Appairer un autre volet, ou terminer."""
+        return self.async_show_menu(
+            step_id="more",
+            menu_options=["pair", "finish"],
+            description_placeholders={
+                "count": str(len(self._assigned)),
+                "list": self._assigned_list(),
+            },
+        )
+
+    async def async_step_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Va au recapitulatif, s'il y a quelque chose a enregistrer."""
+        if not self._assigned:
+            await self._release_dongle()
+            return self.async_abort(reason="no_shutter")
+        return await self.async_step_summary()
+
+    def _assigned_list(self) -> str:
+        """Volets associes et leur canal, en liste."""
+        return "\n".join(f"- **{s['name']}** : {s['channel']}" for s in self._assigned)
+
+    def _load_known(self) -> None:
+        """Charge les volets deja connus et l'association en place."""
         self._known = {}
         self._previous = {}
         if self._entry is None:
@@ -340,6 +443,9 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
         self._previous = {
             s["channel"]: s["id"] for s in self._entry.data.get(CONF_SHUTTERS, [])
         }
+        if _is_local(self._entry):
+            # conserves si l'on ajoute seulement un volet par appairage
+            self._assigned = [dict(s) for s in self._entry.data[CONF_SHUTTERS]]
 
     async def async_step_channel(
         self, user_input: dict[str, Any] | None = None
@@ -356,18 +462,18 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "test_failed"
             elif action == ACTION_SKIP:
                 self._pending.pop(0)
+                self._assigned = [s for s in self._assigned if s["channel"] != channel]
             elif not name:
                 errors[CONF_SHUTTER] = "name_required"
             elif not self._assign(channel, name):
                 errors[CONF_SHUTTER] = "name_used"
             else:
                 self._pending.pop(0)
+                if channel == self._pair_channel:
+                    self._pair_channel = None
 
             if not self._pending:
-                if not self._assigned:
-                    await self._release_dongle()
-                    return self.async_abort(reason="no_shutter")
-                return await self.async_step_summary()
+                return await self.async_step_more()
             if self._pending[0] != channel:
                 channel = self._pending[0]
                 user_input = None
@@ -394,7 +500,13 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(
                     {
-                        vol.Required(CONF_ACTION, default=ACTION_UP): SelectSelector(
+                        vol.Required(
+                            CONF_ACTION,
+                            # apres un appairage, le volet est en butee haute
+                            default=ACTION_DOWN
+                            if channel == self._pair_channel
+                            else ACTION_UP,
+                        ): SelectSelector(
                             SelectSelectorConfig(
                                 options=[ACTION_UP, ACTION_DOWN, ACTION_SAVE, ACTION_SKIP],
                                 mode=SelectSelectorMode.LIST,
@@ -465,9 +577,7 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 step_id="summary_missing" if missing else "summary",
                 description_placeholders={
                     "count": str(len(self._assigned)),
-                    "list": "\n".join(
-                        f"- **{s['name']}** : {s['channel']}" for s in self._assigned
-                    ),
+                    "list": self._assigned_list(),
                     "missing": "\n".join(f"- {name}" for name in sorted(missing)),
                 },
                 last_step=True,

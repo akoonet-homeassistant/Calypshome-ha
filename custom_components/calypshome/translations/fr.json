@@ -45,7 +45,7 @@
       },
       "local_port": {
         "title": "Clé USB 868 MHz",
-        "description": "Débranchez la clé de la box Calyps'HOME et branchez-la sur Home Assistant. L'application Calyps'HOME ne pilotera plus les volets tant que la clé n'est pas sur la box.\n\nCette étape lit seulement la clé : aucun volet ne bouge.",
+        "description": "Branchez la clé sur Home Assistant. Si elle vient d'une box Calyps'HOME, débranchez-la de la box : l'application ne pilotera plus les volets tant qu'elle n'y est pas remise.\n\nCette étape lit seulement la clé : aucun volet ne bouge.",
         "data": {
           "port": "Port de la clé"
         },
@@ -55,7 +55,7 @@
       },
       "channel": {
         "title": "Quel est ce volet ?",
-        "description": "**Canal {channel}** ({index} sur {total})\n\nFaites bouger le volet pour le reconnaître : il part 2 secondes puis s'arrête. S'il est déjà ouvert, essayez la descente. Répétez l'essai si besoin, puis choisissez le volet et enregistrez.",
+        "description": "**Canal {channel}** ({index} sur {total})\n\nFaites bouger le volet pour le reconnaître : il part 2 secondes puis s'arrête. S'il est déjà ouvert, essayez la descente. Répétez l'essai si besoin, puis choisissez le volet et enregistrez.\n\nLe volet ne bouge pas du tout ? Choisissez « Ignorer ce canal ».",
         "data": {
           "action": "Que faire ?",
           "shutter": "Volet"
@@ -107,6 +107,38 @@
         "data_description": {
           "device_id": "À remplir seulement si Avidsen refuse un nouvel appareil : reprenez un identifiant déjà connu de votre compte."
         }
+      },
+      "shutters": {
+        "title": "Vos volets",
+        "description": "La clé contient **{count}** canal(aux) déjà utilisé(s).",
+        "menu_options": {
+          "identify": "Reconnaître les volets de la clé",
+          "pair": "Ajouter un volet avec sa télécommande"
+        },
+        "menu_option_descriptions": {
+          "identify": "La clé vient de la box : vos volets y sont déjà enregistrés.",
+          "pair": "Pour un volet que la clé ne connaît pas encore. Les autres sont conservés."
+        }
+      },
+      "pair": {
+        "title": "Ajouter un volet (1/2)",
+        "description": "La clé apprend un volet à la fois, grâce à **sa télécommande d'origine**. Celle-ci continuera de fonctionner.\n\n**Préparez-vous :**\n\n1. Placez-vous devant le volet, avec sa télécommande.\n2. Arrêtez le volet **à mi-hauteur**.\n3. Lisez la séquence ci-dessous, puis validez : vous aurez **60 secondes** pour la faire.\n\n**La séquence :** montée complète, descente d'environ 4 lattes, stop, montée complète."
+      },
+      "pair_remote": {
+        "title": "Ajouter un volet (2/2)",
+        "description": "**C'est parti, vous avez 60 secondes.** Sur la télécommande d'origine du volet :\n\n1. **Montée**, jusqu'en haut.\n2. **Descente**, environ 4 lattes.\n3. **Stop**.\n4. **Montée**, jusqu'en haut.\n\nN'utilisez aucun autre volet pendant ce temps. **Une minute après le début**, validez pour essayer le volet."
+      },
+      "more": {
+        "title": "Un autre volet ?",
+        "description": "**{count}** volet(s) prêt(s), avec leur canal :\n\n{list}",
+        "menu_options": {
+          "pair": "Ajouter un volet avec sa télécommande",
+          "finish": "Terminer"
+        },
+        "menu_option_descriptions": {
+          "pair": "À choisir aussi pour recommencer un appairage raté.",
+          "finish": "Voir le récapitulatif et enregistrer."
+        }
       }
     },
     "error": {
@@ -115,11 +147,12 @@
       "no_dongle": "Aucune clé détectée. Vérifiez le branchement. Si Home Assistant est une machine virtuelle, transmettez-lui la clé puis arrêtez-la complètement avant de la relancer : redémarrer Home Assistant ne suffit pas.",
       "not_a_dongle": "L'appareil sur ce port n'est pas une clé Neosol.",
       "cannot_open": "Impossible de lire la clé sur ce port.",
-      "no_channels": "Cette clé n'a encore piloté aucun volet : ils doivent d'abord être appairés.",
       "test_failed": "La clé n'a pas répondu. Vérifiez qu'elle est bien branchée.",
       "name_required": "Choisissez ou saisissez un volet pour enregistrer.",
       "name_used": "Ce volet est déjà associé à un autre canal.",
-      "too_many_devices": "Avidsen refuse la connexion : trop d'appareils sont liés à ce compte. Votre mot de passe n'est pas en cause. Indiquez un identifiant d'appareil déjà utilisé."
+      "too_many_devices": "Avidsen refuse la connexion : trop d'appareils sont liés à ce compte. Votre mot de passe n'est pas en cause. Indiquez un identifiant d'appareil déjà utilisé.",
+      "no_free_channel": "La clé n'a plus de canal libre.",
+      "pair_wait": "La minute d'appairage n'est pas terminée. Finissez la séquence, attendez, puis validez à nouveau."
     },
     "abort": {
       "already_configured": "Déjà configuré.",
