@@ -8,6 +8,22 @@
           "cloud": "mdi:cloud-outline"
         }
       }
+    },
+    "button": {
+      "favorite_position": {
+        "default": "mdi:star"
+      }
+    },
+    "number": {
+      "travel_time_up": {
+        "default": "mdi:arrow-up-bold"
+      },
+      "travel_time_down": {
+        "default": "mdi:arrow-down-bold"
+      },
+      "favorite_position_percent": {
+        "default": "mdi:star-cog"
+      }
     }
   }
 }

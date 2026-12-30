@@ -220,7 +220,7 @@ Positioning relies entirely on **travel times**. For each shutter:
 1. Time a **full opening** and a **full closing** with a stopwatch.
 2. Enter these values in the shutter's `Up travel time` / `Down travel time` sliders.
 
-The more accurate the measurement, the more reliable the position estimate. A legacy **Options** menu can also set these times, but the `number` sliders are the recommended method (applied dynamically, no reload).
+The more accurate the measurement, the more reliable the position estimate. The integration's **Options** menu can also set the times of all shutters at once: these are the same settings as the sliders.
 
 ### Favorite position
 
@@ -296,10 +296,12 @@ Entities keep their IDs: automations, groups, dashboards and history keep workin
 Neither the cloud nor the USB dongle reports a position: the radio link is one-way. For each command, the integration:
 
 1. sends the action (open, close, stop, favorite position);
-2. starts a timer (1 s tick) that interpolates the position from the configured travel time;
-3. sends an automatic `STOP` when the target is an intermediate position.
+2. starts a timer that interpolates the position, every second, from the configured travel time;
+3. sends an automatic `STOP` at the calculated time when the target is an intermediate position.
 
-The displayed position is therefore an **estimate**. It can drift after a command issued outside Home Assistant (physical remote, mobile app) or after a motor power cut. A full open or close re-syncs it.
+The displayed position is therefore an **estimate**. It can drift after a command issued outside Home Assistant (physical remote, mobile app) or after a motor power cut. A full open or close re-syncs it. This is why the **Open** and **Close** buttons always stay active, even when Home Assistant believes the shutter is already open or closed.
+
+If a command cannot be sent (dongle unplugged, cloud unreachable), the action ends **with an error** in Home Assistant. In an automation that must carry on regardless, add `continue_on_error: true` to the action.
 
 ---
 
@@ -340,8 +342,8 @@ Calypshome-ha/
 - **Estimated, not measured position**: depends on the accuracy of travel times and can drift if the shutter is operated by other means.
 - **No movement confirmation**: an accepted command means it was sent, not that the shutter moved.
 - **Only one dongle reference validated**: `MAI-DONGLE868-1A`. Other Neosol 868 dongles may work, without guarantee.
-- **The original remote is required** to add a shutter to the dongle. The procedure comes from the `pyneosol` documentation, where it is validated; it may differ depending on the remote.
-- **No removal from the dongle**: removing a shutter from Home Assistant does not erase its pairing in the motor.
+- **The original remote is required** to add a shutter to the dongle. The procedure comes from the `pyneosol` documentation, where it is validated; with this integration, it has only been tested in simulation. It may differ depending on the remote.
+- **No removal from the dongle**: removing a shutter from Home Assistant does not erase its pairing in the motor. The device of a shutter that is no longer assigned can be deleted from its page.
 - **Commands sent one second apart** (local mode): the dongle transmits one command at a time. A group command therefore starts the shutters one after another, and a "stop" takes priority.
 - **Radio range**: in local mode, the dongle must be within range of the shutters. A USB extension cable helps keep it away from metal and other radio dongles.
 - **Avidsen device limit** (cloud mode): an account accepts a limited number of devices. The integration uses a stable ID derived from the login, so it does not register a new device at each start.

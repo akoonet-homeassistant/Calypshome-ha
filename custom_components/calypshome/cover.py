@@ -3,69 +3,53 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime
+from typing import Any
 
 from homeassistant.components.cover import (
+    ATTR_CURRENT_POSITION,
     ATTR_POSITION,
     CoverDeviceClass,
     CoverEntity,
     CoverEntityFeature,
 )
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from datetime import timedelta
-
-from .api import CalypshomeApi, CalypshomeApiError
-from .const import CONF_TRAVEL_TIMES, DEFAULT_TRAVEL_TIME, DOMAIN
+from .const import DOMAIN, FAVORITE_ACTION
+from .entity import CalypshomeConfigEntry, CalypshomeControlEntity
 
 _LOGGER = logging.getLogger(__name__)
 
-# Frequence de rafraichissement de la position estimee pendant un mouvement.
-POSITION_TICK = timedelta(seconds=1)
+# Rafraichissement de la position estimee pendant un mouvement, en secondes.
+POSITION_TICK = 1.0
+
+# Ecart (en %) sous lequel un arret sur une position demandee est considere exact.
+STOP_TOLERANCE = 3
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: CalypshomeConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Met en place les entites volet."""
-    api: CalypshomeApi = hass.data[DOMAIN][entry.entry_id]
-    # registre partage avec la plateforme number
-    store = hass.data[DOMAIN].setdefault("travel", {})
-    # anciennes valeurs d'options (repli / compat)
-    travel_times = entry.options.get(CONF_TRAVEL_TIMES, {})
-
-    try:
-        shutters = await api.get_shutters()
-    except CalypshomeApiError as err:
-        _LOGGER.error("Impossible de recuperer les volets : %s", err)
-        return
-
-    entities = []
-    for s in shutters:
-        oid = s["id"]
-        # priorite aux options si presentes, sinon valeurs par defaut (les number prendront le relais)
-        cfg = travel_times.get(str(oid), {})
-        open_time = int(cfg.get("open", DEFAULT_TRAVEL_TIME))
-        close_time = int(cfg.get("close", DEFAULT_TRAVEL_TIME))
-        entities.append(
-            CalypshomeCover(api, entry, store, oid, s["name"], open_time, close_time)
-        )
-
-    async_add_entities(entities)
+    async_add_entities(
+        CalypshomeCover(entry, shutter) for shutter in entry.runtime_data.shutters
+    )
 
 
-class CalypshomeCover(CoverEntity, RestoreEntity):
+class CalypshomeCover(CalypshomeControlEntity, CoverEntity, RestoreEntity):
     """Un volet roulant Profalux pilote par le cloud Avidsen ou par la cle USB."""
 
     _attr_device_class = CoverDeviceClass.SHUTTER
-    _attr_has_entity_name = True
     _attr_name = None
+    # Aucun retour du volet : les deux sens restent proposes, meme si l'estimation dit
+    # "ferme" alors que le volet n'a pas recu l'ordre.
+    _attr_assumed_state = True
     _attr_supported_features = (
         CoverEntityFeature.OPEN
         | CoverEntityFeature.CLOSE
@@ -73,87 +57,51 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
         | CoverEntityFeature.SET_POSITION
     )
 
-    def __init__(
-        self,
-        api: CalypshomeApi,
-        entry: ConfigEntry,
-        store: dict,
-        object_id: int,
-        name: str,
-        open_time: int,
-        close_time: int,
-    ) -> None:
-        self._api = api
-        self._store = store
-        self._object_id = object_id
-        self._attr_unique_id = f"{DOMAIN}_{object_id}"
-        # valeurs initiales : seedent le registre si pas deja present
-        store.setdefault(object_id, {"open": max(open_time, 1), "close": max(close_time, 1)})
+    def __init__(self, entry: CalypshomeConfigEntry, shutter: dict) -> None:
+        super().__init__(entry, shutter)
+        self._attr_unique_id = f"{DOMAIN}_{self._object_id}"
 
         # Position estimee : 100 = ouvert, 0 = ferme. Inconnue au depart -> on suppose ouvert.
         self._position = 100
-        self._moving = False
-        self._move_dir = 0  # +1 ouverture, -1 fermeture
+        self._move_dir = 0  # +1 ouverture, -1 fermeture, 0 a l'arret
+        self._move_id = 0  # change a chaque depart ou arret
         self._move_start_ts = 0.0
         self._move_start_pos = 100
-        self._target_pos: int | None = None
+        self._target_pos = 100
         self._orders = 0  # ordres demandes, pas encore emis
-        self._unsub_tick = None
-
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{object_id}")},
-            name=name,
-            manufacturer="Profalux / Avidsen",
-            model="Volet Neosol 868",
-        )
+        self._unsub_tick: CALLBACK_TYPE | None = None
 
     async def async_added_to_hass(self) -> None:
         """Enregistre l'entite et restaure la derniere position estimee."""
         await super().async_added_to_hass()
-        covers = self._store.setdefault("_covers", {})
-        covers[self._object_id] = self
-        self.async_on_remove(self._api.async_add_listener(self.async_write_ha_state))
+        self._data.covers[self._object_id] = self
+        if last := await self.async_get_last_state():
+            try:
+                self._position = max(0, min(100, int(last.attributes[ATTR_CURRENT_POSITION])))
+            except (KeyError, ValueError, TypeError):
+                pass
 
-        # restauration de la derniere position connue avant redemarrage
-        last = await self.async_get_last_state()
-        if last is not None:
-            pos = last.attributes.get("current_position")
-            if pos is not None:
-                try:
-                    self._position = max(0, min(100, int(pos)))
-                except (ValueError, TypeError):
-                    pass
-
-    async def async_go_favorite(self, favorite_position: int) -> None:
-        """Rappelle la position favorite du moteur et recale la position estimee."""
-        if await self._async_send("FAV_CALL_1"):
-            # le moteur va a sa position memorisee : on stoppe toute estimation
-            # en cours et on force la position connue fournie par l'utilisateur.
-            self._finish_move()
-            self._position = max(0, min(100, int(favorite_position)))
-            self.async_write_ha_state()
+    async def async_will_remove_from_hass(self) -> None:
+        self._cancel_tick()
+        self._data.covers.pop(self._object_id, None)
 
     # ----- proprietes -----
 
     @property
-    def available(self) -> bool:
-        return self._api.available
+    def current_cover_position(self) -> int:
+        return self._position
 
     @property
-    def current_cover_position(self) -> int | None:
-        return int(self._position)
-
-    @property
-    def is_closed(self) -> bool | None:
+    def is_closed(self) -> bool:
         return self._position <= 0
 
     @property
     def is_opening(self) -> bool:
-        return self._moving and self._move_dir > 0
+        return self._move_dir > 0
 
     @property
     def is_closing(self) -> bool:
-        return self._moving and self._move_dir < 0
+        return self._move_dir < 0
 
     # ----- commandes -----
 
@@ -161,91 +109,113 @@ class CalypshomeCover(CoverEntity, RestoreEntity):
         """Envoie un ordre ; en mode local, il peut attendre son tour."""
         self._orders += 1
         try:
-            return await self._api.send_action(self._object_id, action)
+            return await self.async_send_action(action)
         finally:
             self._orders -= 1
 
-    async def async_open_cover(self, **kwargs) -> None:
+    async def async_open_cover(self, **kwargs: Any) -> None:
         if await self._async_send("OPEN"):
             self._start_move(+1, target=100)
 
-    async def async_close_cover(self, **kwargs) -> None:
+    async def async_close_cover(self, **kwargs: Any) -> None:
         if await self._async_send("CLOSE"):
             self._start_move(-1, target=0)
 
-    async def async_stop_cover(self, **kwargs) -> None:
+    async def async_stop_cover(self, **kwargs: Any) -> None:
         if await self._async_send("STOP"):
             self._finish_move()
 
-    async def async_set_cover_position(self, **kwargs) -> None:
+    async def async_set_cover_position(self, **kwargs: Any) -> None:
         target = kwargs[ATTR_POSITION]
+        self._update_position()
         if target == self._position:
+            if self._move_dir:
+                await self.async_stop_cover()
             return
         direction = +1 if target > self._position else -1
-        action = "OPEN" if direction > 0 else "CLOSE"
-        if await self._async_send(action):
+        if await self._async_send("OPEN" if direction > 0 else "CLOSE"):
             self._start_move(direction, target=target)
+
+    async def async_go_favorite(self) -> None:
+        """Rappelle la position favorite du moteur et recale la position estimee."""
+        if await self._async_send(FAVORITE_ACTION):
+            self._finish_move(self._settings["favorite"])
 
     # ----- estimation de position par minuterie -----
 
     def _start_move(self, direction: int, target: int) -> None:
         self._update_position()  # fige la position courante avant de repartir
-        self._moving = True
+        self._move_id += 1
         self._move_dir = direction
-        self._move_start_ts = time.time()
+        self._move_start_ts = time.monotonic()
         self._move_start_pos = self._position
         self._target_pos = target
-        if self._unsub_tick is None:
-            self._unsub_tick = async_track_time_interval(
-                self.hass, self._async_tick, POSITION_TICK
-            )
+        self._schedule_tick()
         self.async_write_ha_state()
 
-    @callback
-    def _async_tick(self, now) -> None:
-        if not self._moving:
-            return
-        self._update_position()
-        # arret automatique a l'arrivee, sauf si un ordre plus recent attend son tour :
-        # le STOP le remplacerait dans la file
-        if self._target_pos is not None and not self._orders:
-            if (self._move_dir > 0 and self._position >= self._target_pos) or (
-                self._move_dir < 0 and self._position <= self._target_pos
-            ):
-                # si la cible est une position intermediaire, on envoie STOP
-                if 0 < self._target_pos < 100:
-                    self.hass.async_create_task(
-                        self._api.send_action(self._object_id, "STOP")
-                    )
-                self._finish_move()
-        self.async_write_ha_state()
+    def _travel_time(self) -> int:
+        """Duree d'une course complete dans le sens en cours, selon les reglages."""
+        return max(self._settings["open" if self._move_dir > 0 else "close"], 1)
 
     def _update_position(self) -> None:
-        if not self._moving:
+        if not self._move_dir:
             return
-        elapsed = time.time() - self._move_start_ts
-        # temps de course selon le sens : ouverture (+1) ou fermeture (-1)
-        # temps de course lus dynamiquement depuis le registre (curseurs number)
-        times = self._store.get(self._object_id, {})
-        if self._move_dir > 0:
-            travel = max(int(times.get("open", 20)), 1)
-        else:
-            travel = max(int(times.get("close", 20)), 1)
-        delta = (elapsed / travel) * 100 * self._move_dir
-        new_pos = self._move_start_pos + delta
-        self._position = max(0, min(100, int(round(new_pos))))
+        elapsed = time.monotonic() - self._move_start_ts
+        moved = elapsed / self._travel_time() * 100 * self._move_dir
+        self._position = max(0, min(100, round(self._move_start_pos + moved)))
 
-    def _finish_move(self) -> None:
-        self._update_position()
-        self._moving = False
-        self._move_dir = 0
-        self._target_pos = None
+    def _schedule_tick(self) -> None:
+        """Prochain rafraichissement : dans 1 s, ou pile a l'arrivee si elle est avant."""
+        self._cancel_tick()
+        distance = abs(self._target_pos - self._move_start_pos)
+        arrival = self._move_start_ts + distance / 100 * self._travel_time()
+        remaining = arrival - time.monotonic()
+        delay = min(POSITION_TICK, remaining) if remaining > 0 else POSITION_TICK
+        self._unsub_tick = async_call_later(self.hass, delay, self._async_tick)
+
+    def _cancel_tick(self) -> None:
         if self._unsub_tick is not None:
             self._unsub_tick()
             self._unsub_tick = None
+
+    @callback
+    def _async_tick(self, _now: datetime | None) -> None:
+        self._cancel_tick()
+        if not self._move_dir:
+            return
+        self._update_position()
+        # Si un ordre plus recent attend son tour, rien a faire : un STOP le remplacerait
+        # dans la file.
+        if (self._position - self._target_pos) * self._move_dir >= 0 and not self._orders:
+            if self._target_pos in (0, 100):
+                self._finish_move()  # le moteur s'arrete seul en butee
+                return
+            self._entry.async_create_task(self.hass, self._async_stop_at_target())
+        self._schedule_tick()
         self.async_write_ha_state()
 
-    async def async_will_remove_from_hass(self) -> None:
-        if self._unsub_tick is not None:
-            self._unsub_tick()
-            self._unsub_tick = None
+    async def _async_stop_at_target(self) -> None:
+        """Arrete le volet sur une position intermediaire."""
+        move_id, target, direction = self._move_id, self._target_pos, self._move_dir
+        try:
+            sent = await self._async_send("STOP")
+        except HomeAssistantError as err:
+            _LOGGER.warning("%s : arret a %s %% impossible (%s)", self.entity_id, target, err)
+            if self._move_id == move_id:
+                # le volet continue jusqu'a sa butee : l'estimation aussi
+                self._start_move(direction, target=100 if direction > 0 else 0)
+            return
+        if sent and self._move_id == move_id:
+            self._update_position()
+            near = abs(self._position - target) <= STOP_TOLERANCE
+            self._finish_move(target if near else None)
+
+    def _finish_move(self, position: int | None = None) -> None:
+        """Termine le mouvement, sur une position connue ou sur l'estimation."""
+        self._cancel_tick()
+        self._update_position()
+        self._move_id += 1
+        self._move_dir = 0
+        if position is not None:
+            self._position = position
+        self.async_write_ha_state()

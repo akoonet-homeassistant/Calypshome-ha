@@ -18,6 +18,9 @@ from pyneosol import Action, Dongle, DongleNotFoundError, NeosolError, find_port
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
+from .api import CalypshomeApiError
+from .const import FAVORITE_ACTION
+
 _LOGGER = logging.getLogger(__name__)
 
 # Verification periodique du lien avec la cle (commande "AT", n'emet aucune trame radio).
@@ -29,8 +32,6 @@ OPEN_RETRY_DELAY = 0.3
 # Pause entre deux emissions, en secondes. La cle repond "OK" sans attendre la fin de
 # l'emission radio : des ordres trop rapproches risquent de se perdre.
 SEND_GAP = 1.0
-
-FAVORITE_ACTION = "FAV_CALL_1"
 
 ACTIONS: dict[str, Action] = {
     "OPEN": Action.OPEN,
@@ -45,13 +46,23 @@ def dongle_uid(serial_number: str) -> str:
     return uuid.uuid5(uuid.NAMESPACE_DNS, f"neosol-{serial_number}").hex[:12]
 
 
+def describe_error(err: NeosolError) -> str:
+    """Resume une erreur sans le chemin du port, qui contient le numero de serie."""
+    if isinstance(err, DongleNotFoundError):
+        return "cle USB absente, ou port deja utilise"
+    return f"la cle USB ne repond pas correctement ({type(err).__name__})"
+
+
 def _by_id(device: str) -> str:
     """Chemin /dev/serial/by-id equivalent : stable si la cle change de port USB."""
     base = "/dev/serial/by-id"
-    if os.path.isdir(base):
+    target = os.path.realpath(device)
+    try:
         for item in os.scandir(base):
-            if item.is_symlink() and os.path.realpath(item.path) == os.path.realpath(device):
+            if item.is_symlink() and os.path.realpath(item.path) == target:
                 return item.path
+    except OSError:  # aucun port serie, ou cle debranchee pendant la lecture
+        pass
     return device
 
 
@@ -141,13 +152,12 @@ class CalypshomeLocalApi:
     async def send_action(self, object_id: int | str, action: str) -> bool:
         """Met une action en file et attend son emission.
 
-        Renvoie False si l'emission a echoue, ou si un ordre plus recent pour le meme
-        volet a remplace celui-ci avant son depart.
+        Renvoie False si un ordre plus recent pour le meme volet a remplace celui-ci avant
+        son depart. Leve CalypshomeApiError si l'emission a echoue.
         """
         channel = self._channels.get(object_id)
         if channel is None or action not in ACTIONS:
-            _LOGGER.error("Volet ou action inconnus : %s %s", object_id, action)
-            return False
+            raise CalypshomeApiError(f"volet ou action inconnus : {object_id} {action}")
         if self._closed:
             return False
         # Un seul ordre en attente par volet : apres un STOP, une fermeture encore en
@@ -180,28 +190,35 @@ class CalypshomeLocalApi:
             self._pending.remove(order)
             if order.done.done():  # appelant annule
                 continue
-            sent = False
+            error: Exception | None = None
             try:
-                sent = await self._async_emit(order.channel, order.action)
+                await self._async_emit(order.channel, order.action)
+            except NeosolError as err:
+                error = CalypshomeApiError(describe_error(err))
+            except Exception as err:  # noqa: BLE001 - les ordres suivants doivent partir
+                _LOGGER.exception("Erreur inattendue de la cle USB")
+                error = CalypshomeApiError(f"cle USB : {err!r}")
             finally:
                 self._next_send = loop.time() + SEND_GAP
                 if not order.done.done():
-                    order.done.set_result(sent)
+                    if error is None:
+                        order.done.set_result(True)
+                    else:
+                        order.done.set_exception(error)
 
-    async def _async_emit(self, channel: int, action: str) -> bool:
+    async def _async_emit(self, channel: int, action: str) -> None:
         """Emet une trame. En cas de panne du lien, rouvre la cle et reessaie une fois."""
         for attempt in (1, 2):
             dongle: Dongle | None = None
             try:
                 dongle = await self._ensure_dongle()
                 await dongle.send(channel, ACTIONS[action])
-            except NeosolError as err:
+            except NeosolError:
                 await self._async_failed(dongle)
                 if attempt == 2:
-                    _LOGGER.error("Cle USB : echec de %s sur le canal %s : %s", action, channel, err)
+                    raise
             else:
-                return True
-        return False
+                return
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
@@ -239,7 +256,7 @@ class CalypshomeLocalApi:
             if await dongle.ping():
                 return
         except NeosolError as err:
-            _LOGGER.debug("Cle USB injoignable : %s", err)
+            _LOGGER.debug("Verification : %s", describe_error(err))
         await self._async_failed(dongle)
 
     @callback

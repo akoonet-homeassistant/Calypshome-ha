@@ -169,6 +169,9 @@
         "title": "Temps de course des volets",
         "description": "Pour chacun de vos {count} volets, réglez le temps complet en secondes. open = montée/ouverture, close = fermeture/descente. Le numéro après open_/close_ identifie le volet (voir correspondance ci-dessous).\n\n{legende}"
       }
+    },
+    "abort": {
+      "not_loaded": "L'intégration n'est pas démarrée : réessayez quand elle l'est."
     }
   },
   "entity": {
@@ -211,6 +214,11 @@
         "save": "Enregistrer ce volet et continuer",
         "skip": "Ignorer ce canal"
       }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "La commande n'a pas pu être envoyée au volet. Le détail est dans le journal."
     }
   }
 }

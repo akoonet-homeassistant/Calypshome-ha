@@ -5,24 +5,23 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
-from .entity import hub_device_info
+from .entity import CalypshomeConfigEntry, hub_device_info
 from .local import CalypshomeLocalApi
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: CalypshomeConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Cree le capteur de connexion de la cle, en mode local seulement."""
-    api = hass.data[DOMAIN][entry.entry_id]
+    api = entry.runtime_data.api
     if isinstance(api, CalypshomeLocalApi):
         async_add_entities([CalypshomeDongleSensor(api, entry)])
         return
@@ -34,7 +33,7 @@ async def async_setup_entry(
         registry.async_remove(entity_id)
 
 
-def dongle_unique_id(entry: ConfigEntry) -> str:
+def dongle_unique_id(entry: CalypshomeConfigEntry) -> str:
     """Identifiant unique du capteur de la cle."""
     return f"{DOMAIN}_{entry.entry_id}_dongle"
 
@@ -48,7 +47,7 @@ class CalypshomeDongleSensor(BinarySensorEntity):
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, api: CalypshomeLocalApi, entry: ConfigEntry) -> None:
+    def __init__(self, api: CalypshomeLocalApi, entry: CalypshomeConfigEntry) -> None:
         self._api = api
         self._attr_unique_id = dongle_unique_id(entry)
         self._attr_device_info = hub_device_info(entry)

@@ -88,24 +88,24 @@
         "title": "Calyps'HOME account",
         "description": "If you are going back to the cloud, plug the dongle back into the Calyps'HOME box first.",
         "data": {
-          "login": "Email",
-          "password": "Password",
-          "device_id": "Device ID (optional)"
+          "login": "[%key:component::calypshome::config::step::cloud::data::login%]",
+          "password": "[%key:component::calypshome::config::step::cloud::data::password%]",
+          "device_id": "[%key:component::calypshome::config::step::cloud::data::device_id%]"
         },
         "data_description": {
-          "device_id": "Only needed if Avidsen refuses a new device: reuse an ID your account already knows."
+          "device_id": "[%key:component::calypshome::config::step::cloud::data_description::device_id%]"
         }
       },
       "reauth_confirm": {
         "title": "Re-authenticate Calyps'HOME",
         "description": "The credentials for account {login} are no longer accepted. Enter the email and the new password of your Calyps'HOME account.",
         "data": {
-          "login": "Email",
-          "password": "Password",
-          "device_id": "Device ID (optional)"
+          "login": "[%key:component::calypshome::config::step::cloud::data::login%]",
+          "password": "[%key:component::calypshome::config::step::cloud::data::password%]",
+          "device_id": "[%key:component::calypshome::config::step::cloud::data::device_id%]"
         },
         "data_description": {
-          "device_id": "Only needed if Avidsen refuses a new device: reuse an ID your account already knows."
+          "device_id": "[%key:component::calypshome::config::step::cloud::data_description::device_id%]"
         }
       },
       "shutters": {
@@ -169,6 +169,9 @@
         "title": "Shutter travel times",
         "description": "For each of your {count} shutters, set the full travel time in seconds. open = up/opening, close = down/closing. The number after open_/close_ identifies the shutter (see mapping below).\n\n{legende}"
       }
+    },
+    "abort": {
+      "not_loaded": "The integration is not running: try again once it is."
     }
   },
   "entity": {
@@ -211,6 +214,11 @@
         "save": "Save this shutter and continue",
         "skip": "Skip this channel"
       }
+    }
+  },
+  "exceptions": {
+    "command_failed": {
+      "message": "The command could not be sent to the shutter. Details are in the logs."
     }
   }
 }

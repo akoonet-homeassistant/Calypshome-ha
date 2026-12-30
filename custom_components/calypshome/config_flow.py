@@ -13,6 +13,7 @@ import voluptuous as vol
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -20,6 +21,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -45,17 +47,20 @@ from .const import (
     CONF_PORT,
     CONF_SHUTTERS,
     CONF_TRAVEL_TIMES,
-    DEFAULT_TRAVEL_TIME,
     DOMAIN,
     LOCAL_TITLE,
+    MAX_TRAVEL_TIME,
+    MIN_TRAVEL_TIME,
     MODE_CLOUD,
     MODE_LOCAL,
 )
+from .entity import CalypshomeConfigEntry, entry_mode, settings_signal
 from .local import (
     CalypshomeLocalApi,
     async_detected_ports,
     async_open_dongle,
     async_stable_path,
+    describe_error,
     dongle_uid,
 )
 
@@ -93,7 +98,7 @@ PAIRING_WINDOW = 65.0
 
 
 def _is_local(entry: ConfigEntry) -> bool:
-    return entry.data.get(CONF_MODE, MODE_CLOUD) == MODE_LOCAL
+    return entry_mode(entry) == MODE_LOCAL
 
 
 class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -286,7 +291,7 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
             except NotADongleError:
                 errors["base"] = "not_a_dongle"
             except NeosolError as err:
-                _LOGGER.debug("Ouverture de la cle impossible : %s", err)
+                _LOGGER.debug("Ouverture de la cle impossible : %s", describe_error(err))
                 errors["base"] = "cannot_open"
             else:
                 self._uid = dongle_uid(info.serial_number)
@@ -368,7 +373,9 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
                     assert self._dongle is not None
                     await self._dongle.register(channel)
                 except NeosolError as err:
-                    _LOGGER.warning("Appairage du canal %s impossible : %s", channel, err)
+                    _LOGGER.warning(
+                        "Appairage du canal %s impossible : %s", channel, describe_error(err)
+                    )
                     await self._release_dongle()
                     errors["base"] = "test_failed"
                 else:
@@ -561,7 +568,7 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
             finally:
                 await self._dongle.stop(channel)
         except NeosolError as err:
-            _LOGGER.warning("Essai du canal %s impossible : %s", channel, err)
+            _LOGGER.warning("Essai du canal %s impossible : %s", channel, describe_error(err))
             await self._release_dongle()
             return False
         return True
@@ -623,7 +630,9 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
             return
         assert self._port is not None
         for entry in self._async_current_entries(include_ignore=False):
-            api = self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
+            if entry.state is not ConfigEntryState.LOADED:
+                continue
+            api = entry.runtime_data.api
             if (
                 isinstance(api, CalypshomeLocalApi)
                 and api.dongle is not None
@@ -691,65 +700,44 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class CalypshomeOptionsFlow(OptionsFlow):
-    """Permet de regler le temps de course par volet."""
+    """Regle en une fois les temps de course de tous les volets."""
+
+    config_entry: CalypshomeConfigEntry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Affiche un champ temps d'ouverture ET de fermeture par volet."""
-        api: CalypshomeApi = self.hass.data[DOMAIN][self.config_entry.entry_id]
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        data = self.config_entry.runtime_data
 
         if user_input is not None:
-            # user_input contient open_<id> et close_<id> -> on reconstruit le dict
+            # memes valeurs que les curseurs number, prises en compte tout de suite
             travel: dict[str, dict[str, int]] = {}
-            for key, val in user_input.items():
-                if key.startswith("open_"):
-                    sid = key.replace("open_", "")
-                    travel.setdefault(sid, {})["open"] = val
-                elif key.startswith("close_"):
-                    sid = key.replace("close_", "")
-                    travel.setdefault(sid, {})["close"] = val
-            return self.async_create_entry(
-                title="", data={CONF_TRAVEL_TIMES: travel}
-            )
+            for shutter in data.shutters:
+                settings = data.settings[shutter["id"]]
+                for key in ("open", "close"):
+                    settings[key] = user_input.get(f"{key}_{shutter['id']}", settings[key])
+                travel[str(shutter["id"])] = {k: settings[k] for k in ("open", "close")}
+            async_dispatcher_send(self.hass, settings_signal(self.config_entry))
+            return self.async_create_entry(title="", data={CONF_TRAVEL_TIMES: travel})
 
-        try:
-            shutters = await api.get_shutters()
-        except CalypshomeApiError:
-            shutters = []
-
-        current = self.config_entry.options.get(CONF_TRAVEL_TIMES, {})
-        schema_dict = {}
-        for s in shutters:
-            sid = str(s["id"])
-            cur = current.get(sid, {})
-            open_def = cur.get("open", DEFAULT_TRAVEL_TIME)
-            close_def = cur.get("close", DEFAULT_TRAVEL_TIME)
-            name = s["name"]
-            # Deux champs distincts, prefixes par le nom du volet pour s'y retrouver
-            schema_dict[
-                vol.Optional(
-                    f"open_{sid}",
-                    default=open_def,
-                    description={"suggested_value": open_def},
-                )
-            ] = vol.All(vol.Coerce(int), vol.Range(min=3, max=120))
-            schema_dict[
-                vol.Optional(
-                    f"close_{sid}",
-                    default=close_def,
-                    description={"suggested_value": close_def},
-                )
-            ] = vol.All(vol.Coerce(int), vol.Range(min=3, max=120))
-
-        # liste lisible ID -> nom pour aider l'utilisateur a remplir les champs
-        legende = "\n".join(f"- {s['name']} = id {s['id']}" for s in shutters)
-
+        seconds = vol.All(vol.Coerce(int), vol.Range(min=MIN_TRAVEL_TIME, max=MAX_TRAVEL_TIME))
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(schema_dict),
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        f"{key}_{shutter['id']}", default=data.settings[shutter["id"]][key]
+                    ): seconds
+                    for shutter in data.shutters
+                    for key in ("open", "close")
+                }
+            ),
             description_placeholders={
-                "count": str(len(shutters)),
-                "legende": legende,
+                "count": str(len(data.shutters)),
+                # liste lisible id -> nom pour aider l'utilisateur a remplir les champs
+                "legende": "\n".join(f"- {s['name']} = id {s['id']}" for s in data.shutters),
             },
         )

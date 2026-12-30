@@ -1,6 +1,9 @@
 {
   "domain": "calypshome",
   "name": "Calyps'HOME",
+  "categories": [
+    "blinds_curtains"
+  ],
   "codeowners": [
     "@akoonet-homeassistant"
   ],
@@ -9,8 +12,12 @@
     "usb"
   ],
   "documentation": "https://github.com/akoonet-homeassistant/Calypshome-ha",
+  "integration_type": "hub",
   "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/akoonet-homeassistant/Calypshome-ha/issues",
+  "loggers": [
+    "pyneosol"
+  ],
   "requirements": [
     "pyneosol==1.1.0"
   ],
@@ -20,5 +27,5 @@
       "pid": "0003"
     }
   ],
-  "version": "2.0.1"
+  "version": "2.0.2"
 }

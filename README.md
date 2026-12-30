@@ -220,7 +220,7 @@ Le fonctionnement en position repose entièrement sur les **temps de course**. P
 1. Mesurer au chronomètre le temps d'une **montée complète** et d'une **descente complète**.
 2. Reporter ces valeurs dans les curseurs `Temps de montée` / `Temps de descente` du volet.
 
-Plus la mesure est précise, plus l'estimation de position sera fiable. Un menu **Options** hérité permet aussi de saisir ces temps, mais les curseurs `number` sont la méthode recommandée (prise en compte dynamique, sans rechargement).
+Plus la mesure est précise, plus l'estimation de position sera fiable. Le menu **Options** de l'intégration permet aussi de saisir en une fois les temps de tous les volets : ce sont les mêmes réglages que les curseurs.
 
 ### Position favorite
 
@@ -296,10 +296,12 @@ Les entités gardent leurs identifiants : automatisations, groupes, tableaux de 
 Ni le cloud ni la clé USB ne donnent de retour de position : la liaison radio est à sens unique. À chaque commande, l'intégration :
 
 1. envoie l'action (ouvrir, fermer, stop, position favorite) ;
-2. démarre un minuteur (tick de 1 s) qui interpole la position à partir du temps de course configuré ;
-3. envoie un `STOP` automatique lorsque la cible est une position intermédiaire.
+2. démarre un minuteur qui interpole la position, chaque seconde, à partir du temps de course configuré ;
+3. envoie un `STOP` automatique au moment calculé lorsque la cible est une position intermédiaire.
 
-En conséquence, la position affichée est une **estimation**. Une désynchronisation peut survenir après une commande émise en dehors de Home Assistant (télécommande physique, application mobile) ou après une coupure moteur. Une ouverture ou fermeture complète permet de recaler l'estimation.
+En conséquence, la position affichée est une **estimation**. Une désynchronisation peut survenir après une commande émise en dehors de Home Assistant (télécommande physique, application mobile) ou après une coupure moteur. Une ouverture ou fermeture complète permet de recaler l'estimation. C'est pourquoi les boutons **Ouvrir** et **Fermer** restent toujours actifs, même si Home Assistant croit le volet déjà ouvert ou fermé.
+
+Si une commande ne peut pas être envoyée (clé débranchée, cloud injoignable), l'action se termine **en erreur** dans Home Assistant. Dans une automatisation qui doit continuer malgré tout, ajoutez `continue_on_error: true` à l'action.
 
 ---
 
@@ -340,8 +342,8 @@ Calypshome-ha/
 - **Position estimée, non mesurée** : dépend de la justesse des temps de course et peut dériver si le volet est piloté par un autre moyen.
 - **Aucune confirmation de mouvement** : une commande acceptée signifie qu'elle a été envoyée, pas que le volet a bougé.
 - **Une seule référence de clé validée** : `MAI-DONGLE868-1A`. Les autres clés Neosol 868 fonctionnent peut-être, sans garantie.
-- **Télécommande d'origine indispensable** pour ajouter un volet à la clé. La procédure vient de la documentation de `pyneosol`, où elle est validée ; elle peut différer selon la télécommande.
-- **Pas de suppression dans la clé** : retirer un volet de Home Assistant n'efface pas son appairage dans le moteur.
+- **Télécommande d'origine indispensable** pour ajouter un volet à la clé. La procédure vient de la documentation de `pyneosol`, où elle est validée ; avec cette intégration, elle n'a été testée qu'en simulation. Elle peut différer selon la télécommande.
+- **Pas de suppression dans la clé** : retirer un volet de Home Assistant n'efface pas son appairage dans le moteur. L'appareil d'un volet qui n'est plus associé peut être supprimé depuis sa page.
 - **Ordres espacés d'une seconde** (mode local) : la clé émet un ordre à la fois. Une commande groupée fait donc partir les volets l'un après l'autre, et un « stop » passe en priorité.
 - **Portée radio** : en mode local, la clé doit être à portée des volets. Une rallonge USB aide à l'éloigner du métal et des autres clés radio.
 - **Limite d'appareils Avidsen** (mode cloud) : un compte accepte un nombre restreint d'appareils. L'intégration utilise un identifiant stable, dérivé du login, pour ne pas en déclarer un nouveau à chaque démarrage.

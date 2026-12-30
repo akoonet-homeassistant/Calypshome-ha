@@ -1,23 +1,28 @@
 """Client pour l'API cloud Calyps'HOME / Avidsen."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 import aiohttp
+from yarl import URL
 
 from .const import BASE_URL, LOGIN_PATH, OBJECTS_PATH, SHUTTER_TYPE
 
 _LOGGER = logging.getLogger(__name__)
 
-# Le JWT contient un champ "exp" mais pour rester simple on suppose ~6h.
-TOKEN_LIFETIME = 6 * 3600
+TIMEOUT = aiohttp.ClientTimeout(total=20)
+
+# Le JWT expire ~6 h apres la connexion : on le renouvelle 10 minutes avant.
+TOKEN_MAX_AGE = 6 * 3600 - 600
 
 
 class CalypshomeApiError(Exception):
-    """Erreur generique de l'API."""
+    """Erreur generique : la commande ou la lecture n'a pas abouti."""
 
 
 class CalypshomeAuthError(CalypshomeApiError):
@@ -34,10 +39,6 @@ class CalypshomeApi:
     # Meme interface que le client local ; le cloud n'a pas de suivi de disponibilite.
     available = True
 
-    def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
-        """Sans objet en mode cloud."""
-        return lambda: None
-
     def __init__(
         self,
         session: aiohttp.ClientSession,
@@ -49,7 +50,8 @@ class CalypshomeApi:
         self._login = login
         self._password = password
         self._token: str | None = None
-        self._token_ts: float = 0.0
+        self._token_ts = 0.0
+        self._auth_lock = asyncio.Lock()
         # deviceID STABLE derive du login : deterministe, donc identique a chaque
         # demarrage. Cela evite d'enregistrer un nouvel appareil a chaque fois
         # (erreur "too_much_mobiles"), tout en gardant un appareil dedie a Home
@@ -63,9 +65,12 @@ class CalypshomeApi:
             "User-Agent": "CalypsHome/61 CFNetwork/3860.600.12 Darwin/25.5.0",
         }
 
+    def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Sans objet en mode cloud."""
+        return lambda: None
+
     async def authenticate(self) -> None:
         """Recupere un token JWT."""
-        url = f"{BASE_URL}{LOGIN_PATH}"
         payload = {
             "login": self._login,
             "password": self._password,
@@ -76,99 +81,107 @@ class CalypshomeApi:
         }
         try:
             async with self._session.post(
-                url, json=payload, headers=self._headers, timeout=aiohttp.ClientTimeout(total=20)
+                f"{BASE_URL}{LOGIN_PATH}", json=payload, headers=self._headers, timeout=TIMEOUT
             ) as resp:
-                if resp.status == 401 or resp.status == 403:
+                if resp.status in (401, 403):
                     if "too_much_mobiles" in await resp.text():
                         raise CalypshomeDeviceLimitError(
                             "Trop d'appareils sur le compte Calyps'HOME"
                         )
                     raise CalypshomeAuthError(f"Login refuse (HTTP {resp.status})")
                 if resp.status != 200:
-                    text = await resp.text()
-                    raise CalypshomeApiError(f"Login HTTP {resp.status} : {text[:200]}")
+                    raise CalypshomeApiError(
+                        f"Login HTTP {resp.status} : {(await resp.text())[:200]}"
+                    )
                 data = await resp.json()
-        except aiohttp.ClientError as err:
-            raise CalypshomeApiError(f"Erreur reseau login : {err}") from err
+        # TimeoutError n'est pas une ClientError, et un JSON invalide est une ValueError
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise CalypshomeApiError(f"Erreur reseau login : {err!r}") from err
 
-        token = data.get("token")
+        token = data.get("token") if isinstance(data, dict) else None
         if not token:
             raise CalypshomeAuthError("Pas de token dans la reponse de login")
         self._token = token
-        self._token_ts = time.time()
-        _LOGGER.debug("Authentification reussie (userId=%s)", data.get("userId"))
+        self._token_ts = time.monotonic()
+        _LOGGER.debug("Authentification reussie")
 
-    async def _ensure_token(self) -> None:
-        if self._token is None or (time.time() - self._token_ts) > (TOKEN_LIFETIME - 600):
-            await self.authenticate()
+    async def _async_token(self, refused: str | None = None) -> str:
+        """Token valide ; un seul renouvellement a la fois, meme pour onze volets."""
+        async with self._auth_lock:
+            if (
+                self._token is None
+                or self._token == refused
+                or time.monotonic() - self._token_ts > TOKEN_MAX_AGE
+            ):
+                await self.authenticate()
+            assert self._token is not None
+            return self._token
 
-    def _auth_headers(self) -> dict:
-        h = dict(self._headers)
-        h["Authorization"] = f"Bearer {self._token}"
-        return h
+    async def _async_request(self, method: str, url: str, payload: Any = None) -> Any:
+        """Requete authentifiee ; se reconnecte une fois si le token est refuse."""
+        refused: str | None = None
+        for attempt in (1, 2):
+            token = await self._async_token(refused)
+            try:
+                async with self._session.request(
+                    method,
+                    url,
+                    json=payload,
+                    headers={**self._headers, "Authorization": f"Bearer {token}"},
+                    timeout=TIMEOUT,
+                ) as resp:
+                    if resp.status == 401 and attempt == 1:
+                        refused = token
+                        continue
+                    if resp.status != 200:
+                        raise CalypshomeApiError(
+                            f"{method} HTTP {resp.status} : {(await resp.text())[:200]}"
+                        )
+                    return await resp.json() if method == "GET" else None
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                raise CalypshomeApiError(f"Erreur reseau {method} : {err!r}") from err
+        return None
 
     async def get_shutters(self) -> list[dict]:
         """Retourne la liste des volets {id, name, actions} en suivant la pagination."""
-        await self._ensure_token()
         items: list[dict] = []
         url: str | None = f"{BASE_URL}{OBJECTS_PATH}"
+        seen: set[str] = set()
 
-        while url:
-            try:
-                async with self._session.get(
-                    url, headers=self._auth_headers(), timeout=aiohttp.ClientTimeout(total=20)
-                ) as resp:
-                    if resp.status == 401:
-                        # token expire : on re-login une fois
-                        await self.authenticate()
-                        async with self._session.get(
-                            url, headers=self._auth_headers(),
-                            timeout=aiohttp.ClientTimeout(total=20),
-                        ) as resp2:
-                            data = await resp2.json()
-                    elif resp.status != 200:
-                        text = await resp.text()
-                        raise CalypshomeApiError(f"getObjects HTTP {resp.status} : {text[:200]}")
-                    else:
-                        data = await resp.json()
-            except aiohttp.ClientError as err:
-                raise CalypshomeApiError(f"Erreur reseau getObjects : {err}") from err
-
-            for entry in data.get("content", []):
-                res = entry.get("resource", {})
-                if res.get("typeName") == SHUTTER_TYPE and not res.get("flags", {}).get("hidden"):
+        while url and url not in seen:  # une pagination qui boucle ne doit rien dupliquer
+            seen.add(url)
+            data = await self._async_request("GET", url)
+            if not isinstance(data, dict):
+                raise CalypshomeApiError("Reponse inattendue du serveur")
+            for entry in data.get("content") or []:
+                res = entry.get("resource") or {}
+                if res.get("typeName") == SHUTTER_TYPE and not (res.get("flags") or {}).get(
+                    "hidden"
+                ):
                     items.append({
                         "id": res.get("id"),
                         "name": res.get("name") or f"Volet {res.get('id')}",
-                        "actions": [a.get("name") for a in res.get("actions", [])],
+                        "actions": [a.get("name") for a in res.get("actions") or []],
                     })
-            url = data.get("next")
+            url = self._next_page(url, data.get("next"))
 
         _LOGGER.debug("%d volets recuperes", len(items))
         return items
 
-    async def send_action(self, object_id: int, action: str) -> bool:
-        """Envoie une action (OPEN/CLOSE/STOP) a un volet."""
-        await self._ensure_token()
-        url = f"{BASE_URL}{OBJECTS_PATH}/{object_id}"
-        payload = {"actions": [{"name": action}]}
-        try:
-            async with self._session.put(
-                url, json=payload, headers=self._auth_headers(),
-                timeout=aiohttp.ClientTimeout(total=20),
-            ) as resp:
-                if resp.status == 401:
-                    await self.authenticate()
-                    async with self._session.put(
-                        url, json=payload, headers=self._auth_headers(),
-                        timeout=aiohttp.ClientTimeout(total=20),
-                    ) as resp2:
-                        return resp2.status == 200
-                if resp.status != 200:
-                    text = await resp.text()
-                    _LOGGER.warning("Action %s sur %s : HTTP %s %s",
-                                    action, object_id, resp.status, text[:150])
-                return resp.status == 200
-        except aiohttp.ClientError as err:
-            _LOGGER.error("Erreur reseau action %s : %s", action, err)
-            return False
+    @staticmethod
+    def _next_page(current: str, link: Any) -> str | None:
+        """Page suivante, sur le meme serveur : le token ne doit partir nulle part ailleurs."""
+        if not link:
+            return None
+        target = URL(current).join(URL(str(link)))
+        if target.host != URL(BASE_URL).host:
+            _LOGGER.warning("Page suivante ignoree : elle pointe vers un autre serveur")
+            return None
+        return f"{BASE_URL}{target.raw_path_qs}"
+
+    async def send_action(self, object_id: int | str, action: str) -> bool:
+        """Envoie une action a un volet. Leve CalypshomeApiError en cas d'echec."""
+        await self._async_request(
+            "PUT", f"{BASE_URL}{OBJECTS_PATH}/{object_id}", {"actions": [{"name": action}]}
+        )
+        return True

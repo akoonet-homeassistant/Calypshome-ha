@@ -10,6 +10,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.device_registry import DeviceEntry
 
 from .api import CalypshomeApi, CalypshomeApiError, CalypshomeAuthError
 from .const import (
@@ -18,12 +19,15 @@ from .const import (
     CONF_PASSWORD,
     CONF_PORT,
     CONF_SHUTTERS,
+    CONF_TRAVEL_TIMES,
+    DEFAULT_FAVORITE,
+    DEFAULT_TRAVEL_TIME,
     DOMAIN,
     LOCAL_TITLE,
     MODE_LOCAL,
 )
-from .entity import entry_mode
-from .local import CalypshomeLocalApi
+from .entity import CalypshomeConfigEntry, CalypshomeData, entry_mode
+from .local import CalypshomeLocalApi, describe_error
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,7 +40,7 @@ PLATFORMS = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: CalypshomeConfigEntry) -> bool:
     """Configure l'integration a partir d'une entree de configuration."""
     api: CalypshomeApi | CalypshomeLocalApi
     if entry_mode(entry) == MODE_LOCAL:
@@ -44,7 +48,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             await api.async_connect()
         except NeosolError as err:
-            raise ConfigEntryNotReady(f"Cle USB : {err}") from err
+            raise ConfigEntryNotReady(describe_error(err)) from err
+        # libere le port serie au dechargement, ou si la suite echoue
+        entry.async_on_unload(api.async_close)
     else:
         session = async_get_clientsession(hass)
         api = CalypshomeApi(
@@ -60,7 +66,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except CalypshomeApiError as err:
             raise ConfigEntryNotReady(str(err)) from err
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = api
+    # Une seule lecture pour toutes les plateformes ; en cas d'echec, Home Assistant reessaie.
+    try:
+        shutters = await api.get_shutters()
+    except CalypshomeApiError as err:
+        raise ConfigEntryNotReady(str(err)) from err
+    if not shutters:
+        _LOGGER.warning("Aucun volet trouve sur cette installation")
+
+    travel_times = entry.options.get(CONF_TRAVEL_TIMES, {})
+    entry.runtime_data = CalypshomeData(
+        api,
+        shutters,
+        {
+            s["id"]: {
+                "open": DEFAULT_TRAVEL_TIME,
+                "close": DEFAULT_TRAVEL_TIME,
+                "favorite": DEFAULT_FAVORITE,
+                **travel_times.get(str(s["id"]), {}),
+            }
+            for s in shutters
+        },
+    )
     _async_sync_title(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -83,15 +110,19 @@ def _async_sync_title(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass.config_entries.async_update_entry(entry, title=wanted)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: CalypshomeConfigEntry) -> bool:
     """Decharge l'integration."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        api = hass.data[DOMAIN].pop(entry.entry_id, None)
-        if isinstance(api, CalypshomeLocalApi):
-            # libere le port serie avant un eventuel rechargement
-            await api.async_close()
-    return unload_ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: CalypshomeConfigEntry, device: DeviceEntry
+) -> bool:
+    """Autorise a supprimer l'appareil d'un volet qui n'est plus associe."""
+    in_use = {(DOMAIN, entry.entry_id)} | {
+        (DOMAIN, f"{entry.entry_id}_{s['id']}") for s in entry.runtime_data.shutters
+    }
+    return not device.identifiers & in_use
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
