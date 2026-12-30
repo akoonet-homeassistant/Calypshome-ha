@@ -30,8 +30,14 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
 
-from .api import CalypshomeApi, CalypshomeApiError, CalypshomeAuthError
+from .api import (
+    CalypshomeApi,
+    CalypshomeApiError,
+    CalypshomeAuthError,
+    CalypshomeDeviceLimitError,
+)
 from .const import (
+    CONF_DEVICE_ID,
     CONF_LOGIN,
     CONF_MODE,
     CONF_PASSWORD,
@@ -40,6 +46,7 @@ from .const import (
     CONF_TRAVEL_TIMES,
     DEFAULT_TRAVEL_TIME,
     DOMAIN,
+    LOCAL_TITLE,
     MODE_CLOUD,
     MODE_LOCAL,
 )
@@ -63,6 +70,7 @@ STEP_USER_SCHEMA = vol.Schema(
                 type=TextSelectorType.PASSWORD, autocomplete="current-password"
             )
         ),
+        vol.Optional(CONF_DEVICE_ID): TextSelector(),
     }
 )
 
@@ -143,13 +151,18 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_try_login(self, user_input: dict[str, Any]) -> str | None:
         """Teste les identifiants ; renvoie la cle d'erreur ou None."""
+        # un champ vide est absent de la saisie : on le garde pour effacer l'ancien
+        user_input[CONF_DEVICE_ID] = (user_input.get(CONF_DEVICE_ID) or "").strip()
         api = CalypshomeApi(
             async_get_clientsession(self.hass),
             user_input[CONF_LOGIN],
             user_input[CONF_PASSWORD],
+            user_input[CONF_DEVICE_ID],
         )
         try:
             await api.authenticate()
+        except CalypshomeDeviceLimitError:
+            return "too_many_devices"
         except CalypshomeAuthError:
             return "invalid_auth"
         except CalypshomeApiError:
@@ -172,7 +185,16 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
                     data={CONF_MODE: MODE_CLOUD, **user_input},
                 )
         return self.async_show_form(
-            step_id="cloud", data_schema=STEP_USER_SCHEMA, errors=errors
+            step_id="cloud",
+            data_schema=self._cloud_schema(user_input or {}),
+            errors=errors,
+        )
+
+    def _cloud_schema(self, values: Mapping[str, Any]) -> vol.Schema:
+        """Formulaire du compte, prerempli sauf le mot de passe."""
+        return self.add_suggested_values_to_schema(
+            STEP_USER_SCHEMA,
+            {key: values.get(key) for key in (CONF_LOGIN, CONF_DEVICE_ID)},
         )
 
     async def async_step_reconfigure_cloud(
@@ -190,10 +212,7 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self._async_update_entry({CONF_MODE: MODE_CLOUD, **user_input})
         return self.async_show_form(
             step_id="reconfigure_cloud",
-            data_schema=self.add_suggested_values_to_schema(
-                STEP_USER_SCHEMA,
-                {CONF_LOGIN: (user_input or self._entry.data).get(CONF_LOGIN)},
-            ),
+            data_schema=self._cloud_schema(user_input or self._entry.data),
             errors=errors,
         )
 
@@ -462,7 +481,7 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if self._entry is not None:
             return self._async_update_entry(data)
-        return self.async_create_entry(title="Neosol USB", data=data)
+        return self.async_create_entry(title=LOCAL_TITLE, data=data)
 
     async def async_step_summary_missing(
         self, user_input: dict[str, Any] | None = None
@@ -526,14 +545,8 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            session = async_get_clientsession(self.hass)
-            api = CalypshomeApi(session, user_input[CONF_LOGIN], user_input[CONF_PASSWORD])
-            try:
-                await api.authenticate()
-            except CalypshomeAuthError:
-                errors["base"] = "invalid_auth"
-            except CalypshomeApiError:
-                errors["base"] = "cannot_connect"
+            if error := await self._async_try_login(user_input):
+                errors["base"] = error
             else:
                 new_unique_id = user_input[CONF_LOGIN].lower()
                 # Le login a pu changer : on refuse s'il correspond deja a un
@@ -556,10 +569,7 @@ class CalypshomeConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=self.add_suggested_values_to_schema(
-                STEP_USER_SCHEMA,
-                {CONF_LOGIN: (user_input or entry.data).get(CONF_LOGIN)},
-            ),
+            data_schema=self._cloud_schema(user_input or entry.data),
             description_placeholders={"login": entry.data[CONF_LOGIN]},
             errors=errors,
         )

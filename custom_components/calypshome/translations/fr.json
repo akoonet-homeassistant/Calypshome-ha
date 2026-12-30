@@ -18,7 +18,11 @@
         "description": "Saisissez les identifiants de votre compte Calyps'HOME (les mêmes que dans l'application mobile).",
         "data": {
           "login": "Email",
-          "password": "Mot de passe"
+          "password": "Mot de passe",
+          "device_id": "Identifiant d'appareil (facultatif)"
+        },
+        "data_description": {
+          "device_id": "À remplir seulement si Avidsen refuse un nouvel appareil : reprenez un identifiant déjà connu de votre compte."
         }
       },
       "local": {
@@ -85,7 +89,11 @@
         "description": "Si vous revenez au cloud, rebranchez d'abord la clé sur la box Calyps'HOME.",
         "data": {
           "login": "Email",
-          "password": "Mot de passe"
+          "password": "Mot de passe",
+          "device_id": "Identifiant d'appareil (facultatif)"
+        },
+        "data_description": {
+          "device_id": "À remplir seulement si Avidsen refuse un nouvel appareil : reprenez un identifiant déjà connu de votre compte."
         }
       },
       "reauth_confirm": {
@@ -93,20 +101,25 @@
         "description": "Les identifiants du compte {login} ne sont plus acceptés. Saisissez l'email et le nouveau mot de passe de votre compte Calyps'HOME.",
         "data": {
           "login": "Email",
-          "password": "Mot de passe"
+          "password": "Mot de passe",
+          "device_id": "Identifiant d'appareil (facultatif)"
+        },
+        "data_description": {
+          "device_id": "À remplir seulement si Avidsen refuse un nouvel appareil : reprenez un identifiant déjà connu de votre compte."
         }
       }
     },
     "error": {
       "invalid_auth": "Identifiants invalides.",
       "cannot_connect": "Impossible de contacter le serveur Calyps'HOME.",
-      "no_dongle": "Aucune clé détectée. Vérifiez le branchement, ou saisissez le port.",
+      "no_dongle": "Aucune clé détectée. Vérifiez le branchement. Si Home Assistant est une machine virtuelle, transmettez-lui la clé puis arrêtez-la complètement avant de la relancer : redémarrer Home Assistant ne suffit pas.",
       "not_a_dongle": "L'appareil sur ce port n'est pas une clé Neosol.",
       "cannot_open": "Impossible de lire la clé sur ce port.",
       "no_channels": "Cette clé n'a encore piloté aucun volet : ils doivent d'abord être appairés.",
       "test_failed": "La clé n'a pas répondu. Vérifiez qu'elle est bien branchée.",
       "name_required": "Choisissez ou saisissez un volet pour enregistrer.",
-      "name_used": "Ce volet est déjà associé à un autre canal."
+      "name_used": "Ce volet est déjà associé à un autre canal.",
+      "too_many_devices": "Avidsen refuse la connexion : trop d'appareils sont liés à ce compte. Votre mot de passe n'est pas en cause. Indiquez un identifiant d'appareil déjà utilisé."
     },
     "abort": {
       "already_configured": "Déjà configuré.",
@@ -140,6 +153,20 @@
       },
       "favorite_position_percent": {
         "name": "Position favorite (%)"
+      }
+    },
+    "sensor": {
+      "control_mode": {
+        "name": "Mode de pilotage",
+        "state": {
+          "local": "Local (clé USB)",
+          "cloud": "Cloud"
+        }
+      }
+    },
+    "binary_sensor": {
+      "dongle": {
+        "name": "Clé USB"
       }
     }
   },

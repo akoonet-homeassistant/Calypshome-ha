@@ -24,6 +24,10 @@ class CalypshomeAuthError(CalypshomeApiError):
     """Erreur d'authentification (identifiants invalides)."""
 
 
+class CalypshomeDeviceLimitError(CalypshomeAuthError):
+    """Le compte a atteint son nombre maximal d'appareils ("too_much_mobiles")."""
+
+
 class CalypshomeApi:
     """Client asynchrone de l'API Calyps'HOME cloud."""
 
@@ -34,7 +38,13 @@ class CalypshomeApi:
         """Sans objet en mode cloud."""
         return lambda: None
 
-    def __init__(self, session: aiohttp.ClientSession, login: str, password: str) -> None:
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        login: str,
+        password: str,
+        device_id: str | None = None,
+    ) -> None:
         self._session = session
         self._login = login
         self._password = password
@@ -44,7 +54,7 @@ class CalypshomeApi:
         # demarrage. Cela evite d'enregistrer un nouvel appareil a chaque fois
         # (erreur "too_much_mobiles"), tout en gardant un appareil dedie a Home
         # Assistant et sans exposer d'identifiant personnel.
-        self._device_id = str(
+        self._device_id = device_id or str(
             uuid.uuid5(uuid.NAMESPACE_DNS, f"ha-calypshome-{login}")
         ).upper()
         self._headers = {
@@ -69,6 +79,10 @@ class CalypshomeApi:
                 url, json=payload, headers=self._headers, timeout=aiohttp.ClientTimeout(total=20)
             ) as resp:
                 if resp.status == 401 or resp.status == 403:
+                    if "too_much_mobiles" in await resp.text():
+                        raise CalypshomeDeviceLimitError(
+                            "Trop d'appareils sur le compte Calyps'HOME"
+                        )
                     raise CalypshomeAuthError(f"Login refuse (HTTP {resp.status})")
                 if resp.status != 200:
                     text = await resp.text()

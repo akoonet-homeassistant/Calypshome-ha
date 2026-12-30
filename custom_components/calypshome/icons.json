@@ -1,0 +1,13 @@
+{
+  "entity": {
+    "sensor": {
+      "control_mode": {
+        "default": "mdi:cloud-outline",
+        "state": {
+          "local": "mdi:usb",
+          "cloud": "mdi:cloud-outline"
+        }
+      }
+    }
+  }
+}

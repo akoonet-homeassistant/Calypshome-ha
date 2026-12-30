@@ -9,10 +9,15 @@ OBJECTS_PATH = "/services/durin/my/objects"
 CONF_LOGIN = "login"
 CONF_PASSWORD = "password"
 
+# Facultatif : deviceID deja connu d'Avidsen. Le nombre d'appareils par compte est
+# limite ; reutiliser le sien evite d'en declarer un de plus.
+CONF_DEVICE_ID = "device_id"
+
 # Mode de pilotage. Absent des entrees creees avant la version locale : cloud.
 CONF_MODE = "mode"
 MODE_CLOUD = "cloud"
 MODE_LOCAL = "local"
+LOCAL_TITLE = "Local (USB)"
 
 # Mode local : port de la cle USB et volets associes, [{id, name, channel}].
 CONF_PORT = "port"

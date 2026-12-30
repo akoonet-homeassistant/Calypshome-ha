@@ -18,7 +18,11 @@
         "description": "Enter your Calyps'HOME account credentials (the same as in the mobile app).",
         "data": {
           "login": "Email",
-          "password": "Password"
+          "password": "Password",
+          "device_id": "Device ID (optional)"
+        },
+        "data_description": {
+          "device_id": "Only needed if Avidsen refuses a new device: reuse an ID your account already knows."
         }
       },
       "local": {
@@ -85,7 +89,11 @@
         "description": "If you are going back to the cloud, plug the dongle back into the Calyps'HOME box first.",
         "data": {
           "login": "Email",
-          "password": "Password"
+          "password": "Password",
+          "device_id": "Device ID (optional)"
+        },
+        "data_description": {
+          "device_id": "Only needed if Avidsen refuses a new device: reuse an ID your account already knows."
         }
       },
       "reauth_confirm": {
@@ -93,20 +101,25 @@
         "description": "The credentials for account {login} are no longer accepted. Enter the email and the new password of your Calyps'HOME account.",
         "data": {
           "login": "Email",
-          "password": "Password"
+          "password": "Password",
+          "device_id": "Device ID (optional)"
+        },
+        "data_description": {
+          "device_id": "Only needed if Avidsen refuses a new device: reuse an ID your account already knows."
         }
       }
     },
     "error": {
       "invalid_auth": "Invalid credentials.",
       "cannot_connect": "Cannot reach the Calyps'HOME server.",
-      "no_dongle": "No dongle detected. Check the connection, or type the port.",
+      "no_dongle": "No dongle detected. Check the connection. If Home Assistant is a virtual machine, pass the dongle through, then shut the machine down completely and start it again: restarting Home Assistant is not enough.",
       "not_a_dongle": "The device on this port is not a Neosol dongle.",
       "cannot_open": "Cannot read the dongle on this port.",
       "no_channels": "This dongle has never controlled a shutter: they must be paired first.",
       "test_failed": "The dongle did not answer. Check that it is plugged in.",
       "name_required": "Pick or type a shutter to save.",
-      "name_used": "This shutter is already linked to another channel."
+      "name_used": "This shutter is already linked to another channel.",
+      "too_many_devices": "Avidsen refused the sign-in: too many devices are linked to this account. Your password is not the problem. Enter a device ID that is already in use."
     },
     "abort": {
       "already_configured": "Already configured.",
@@ -140,6 +153,20 @@
       },
       "favorite_position_percent": {
         "name": "Favorite position (%)"
+      }
+    },
+    "sensor": {
+      "control_mode": {
+        "name": "Control mode",
+        "state": {
+          "local": "Local (USB dongle)",
+          "cloud": "Cloud"
+        }
+      }
+    },
+    "binary_sensor": {
+      "dongle": {
+        "name": "USB dongle"
       }
     }
   },
