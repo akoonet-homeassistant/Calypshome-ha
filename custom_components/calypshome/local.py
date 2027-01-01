@@ -31,7 +31,11 @@ OPEN_RETRY_DELAY = 0.3
 
 # Pause entre deux emissions, en secondes. La cle repond "OK" sans attendre la fin de
 # l'emission radio : des ordres trop rapproches risquent de se perdre.
-SEND_GAP = 1.0
+SEND_GAP = 2.0
+
+# Ordres renvoyes une seconde fois apres une commande groupee. Le volet n'accuse jamais
+# reception ; la box d'origine repete elle aussi ses ordres de mouvement.
+REPEATED_ACTIONS = ("OPEN", "CLOSE")
 
 ACTIONS: dict[str, Action] = {
     "OPEN": Action.OPEN,
@@ -113,6 +117,7 @@ class CalypshomeLocalApi:
         self._unsub_check: CALLBACK_TYPE | None = None
         self._closed = False
         self._pending: list[_Order] = []
+        self._repeats: dict[int, str] = {}  # canal -> ordre a renvoyer
         self._sender: asyncio.Task[None] | None = None
         self._next_send = 0.0
         self.available = False
@@ -163,6 +168,7 @@ class CalypshomeLocalApi:
         # Un seul ordre en attente par volet : apres un STOP, une fermeture encore en
         # file ne doit plus partir.
         self._discard([o for o in self._pending if o.channel == channel])
+        self._repeats.pop(channel, None)
         order = _Order(channel, action, self._hass.loop.create_future())
         self._pending.append(order)
         if self._sender is None or self._sender.done():
@@ -179,32 +185,61 @@ class CalypshomeLocalApi:
                 order.done.set_result(False)
 
     async def _async_send_pending(self) -> None:
-        """Emet les ordres un par un, espaces de SEND_GAP, les STOP d'abord."""
+        """Emet les ordres un par un, espaces de SEND_GAP, les STOP d'abord.
+
+        Apres une commande groupee, chaque ordre de mouvement est emis une seconde fois.
+        """
         loop = self._hass.loop
-        while self._pending:
+        self._repeats.clear()
+        grouped = False
+        while self._pending or self._repeats:
             # attendre avant de choisir : un STOP arrive entre-temps passe devant
             if (delay := self._next_send - loop.time()) > 0:
                 await asyncio.sleep(delay)
                 continue
-            order = next((o for o in self._pending if o.action == "STOP"), self._pending[0])
-            self._pending.remove(order)
-            if order.done.done():  # appelant annule
+            if self._pending:
+                order = next((o for o in self._pending if o.action == "STOP"), self._pending[0])
+                self._pending.remove(order)
+                if not order.done.done():  # sinon, appelant annule
+                    await self._async_send_order(order)
+                    grouped = grouped or len(self._repeats) > 1
                 continue
-            error: Exception | None = None
+            if not grouped:  # un volet commande seul n'est pas repete
+                break
+            channel = next(iter(self._repeats))
+            action = self._repeats.pop(channel)
             try:
-                await self._async_emit(order.channel, order.action)
+                await self._async_emit(channel, action)
             except NeosolError as err:
-                error = CalypshomeApiError(describe_error(err))
-            except Exception as err:  # noqa: BLE001 - les ordres suivants doivent partir
-                _LOGGER.exception("Erreur inattendue de la cle USB")
-                error = CalypshomeApiError(f"cle USB : {err!r}")
+                _LOGGER.debug("Repetition non emise : %s", describe_error(err))
             finally:
                 self._next_send = loop.time() + SEND_GAP
-                if not order.done.done():
-                    if error is None:
-                        order.done.set_result(True)
-                    else:
-                        order.done.set_exception(error)
+        self._repeats.clear()
+
+    async def _async_send_order(self, order: _Order) -> None:
+        """Emet un ordre et rend compte a son appelant."""
+        error: Exception | None = None
+        try:
+            await self._async_emit(order.channel, order.action)
+        except NeosolError as err:
+            error = CalypshomeApiError(describe_error(err))
+        except Exception as err:  # noqa: BLE001 - les ordres suivants doivent partir
+            _LOGGER.exception("Erreur inattendue de la cle USB")
+            error = CalypshomeApiError(f"cle USB : {err!r}")
+        finally:
+            self._next_send = self._hass.loop.time() + SEND_GAP
+            if not order.done.done():
+                if error is None:
+                    order.done.set_result(True)
+                else:
+                    order.done.set_exception(error)
+        # un ordre plus recent a pu arriver pendant l'emission : ne pas repeter l'ancien
+        if (
+            error is None
+            and order.action in REPEATED_ACTIONS
+            and not any(o.channel == order.channel for o in self._pending)
+        ):
+            self._repeats[order.channel] = order.action
 
     async def _async_emit(self, channel: int, action: str) -> None:
         """Emet une trame. En cas de panne du lien, rouvre la cle et reessaie une fois."""
