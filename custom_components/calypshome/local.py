@@ -30,8 +30,11 @@ OPEN_RETRIES = 3
 OPEN_RETRY_DELAY = 0.3
 
 # Pause entre deux emissions, en secondes. La cle repond "OK" sans attendre la fin de
-# l'emission radio : des ordres trop rapproches risquent de se perdre.
-SEND_GAP = 2.0
+# l'emission radio : des ordres trop rapproches se perdent. La bonne valeur depend de
+# l'installation : elle se regle par l'entite number de l'appareil principal.
+DEFAULT_SEND_GAP = 2.0
+MIN_SEND_GAP = 0.5
+MAX_SEND_GAP = 10.0
 
 # Ordres renvoyes une seconde fois apres une commande groupee. Le volet n'accuse jamais
 # reception ; la box d'origine repete elle aussi ses ordres de mouvement.
@@ -117,6 +120,7 @@ class CalypshomeLocalApi:
         self._unsub_check: CALLBACK_TYPE | None = None
         self._closed = False
         self._pending: list[_Order] = []
+        self.send_gap = DEFAULT_SEND_GAP
         self._repeats: dict[int, str] = {}  # canal -> ordre a renvoyer
         self._sender: asyncio.Task[None] | None = None
         self._next_send = 0.0
@@ -185,7 +189,7 @@ class CalypshomeLocalApi:
                 order.done.set_result(False)
 
     async def _async_send_pending(self) -> None:
-        """Emet les ordres un par un, espaces de SEND_GAP, les STOP d'abord.
+        """Emet les ordres un par un, espaces de send_gap, les STOP d'abord.
 
         Apres une commande groupee, chaque ordre de mouvement est emis une seconde fois.
         """
@@ -213,7 +217,7 @@ class CalypshomeLocalApi:
             except NeosolError as err:
                 _LOGGER.debug("Repetition non emise : %s", describe_error(err))
             finally:
-                self._next_send = loop.time() + SEND_GAP
+                self._next_send = loop.time() + self.send_gap
         self._repeats.clear()
 
     async def _async_send_order(self, order: _Order) -> None:
@@ -227,7 +231,7 @@ class CalypshomeLocalApi:
             _LOGGER.exception("Erreur inattendue de la cle USB")
             error = CalypshomeApiError(f"cle USB : {err!r}")
         finally:
-            self._next_send = self._hass.loop.time() + SEND_GAP
+            self._next_send = self._hass.loop.time() + self.send_gap
             if not order.done.done():
                 if error is None:
                     order.done.set_result(True)

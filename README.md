@@ -97,7 +97,7 @@ Les noms et adresses affichés sont fictifs.
   <img src="images/integration-devices.png" width="85%" alt="Page de l'intégration Calyps'HOME en mode local">
 </p>
 
-**L'appareil principal** : mode de pilotage et état de la clé USB.
+**L'appareil principal** : mode de pilotage, état de la clé USB et pause entre deux volets.
 
 <p align="center">
   <img src="images/local-device.png" width="85%" alt="Appareil principal : clé USB connectée, mode local">
@@ -133,6 +133,7 @@ En mode cloud, le bouton et le curseur « position favorite » ne sont créés q
 |--------|------|------|
 | `Mode de pilotage` | Sensor (diagnostic) | `local` ou `cloud` |
 | `Clé USB` | Binary sensor (diagnostic) | Connectée ou non ; en mode local seulement |
+| `Pause entre deux volets` | Number (0,5–10 s) | Temps entre deux ordres de la clé, 2 s par défaut ; en mode local seulement |
 
 Exemple d'alerte si la clé ne répond plus (adaptez les identifiants d'entité) :
 
@@ -344,7 +345,7 @@ Calypshome-ha/
 - **Une seule référence de clé validée** : `MAI-DONGLE868-1A`. Les autres clés Neosol 868 fonctionnent peut-être, sans garantie.
 - **Télécommande d'origine indispensable** pour ajouter un volet à la clé. La procédure vient de la documentation de `pyneosol`, où elle est validée ; avec cette intégration, elle n'a été testée qu'en simulation. Elle peut différer selon la télécommande.
 - **Pas de suppression dans la clé** : retirer un volet de Home Assistant n'efface pas son appairage dans le moteur. L'appareil d'un volet qui n'est plus associé peut être supprimé depuis sa page.
-- **Ordres espacés de deux secondes** (mode local) : la clé émet un ordre à la fois. Une commande groupée fait donc partir les volets l'un après l'autre, puis chaque ordre est envoyé une seconde fois, au cas où un volet ne l'aurait pas reçu. Un « stop » passe en priorité. Si vous arrêtez un volet avec sa télécommande juste après une commande groupée, ce second envoi peut le faire repartir.
+- **Ordres espacés** (mode local, 2 secondes par défaut, réglable) : la clé émet un ordre à la fois. Une commande groupée fait donc partir les volets l'un après l'autre, puis chaque ordre est envoyé une seconde fois, au cas où un volet ne l'aurait pas reçu. Un « stop » passe en priorité. Si vous arrêtez un volet avec sa télécommande juste après une commande groupée, ce second envoi peut le faire repartir.
 - **Portée radio** : en mode local, la clé doit être à portée des volets. Une rallonge USB aide à l'éloigner du métal et des autres clés radio.
 - **Limite d'appareils Avidsen** (mode cloud) : un compte accepte un nombre restreint d'appareils. L'intégration utilise un identifiant stable, dérivé du login, pour ne pas en déclarer un nouveau à chaque démarrage.
 
@@ -358,7 +359,8 @@ Calypshome-ha/
 - **« Impossible de lire la clé »** : vérifier qu'aucun autre programme n'utilise ce port, et qu'il ne s'agit pas d'une clé Zigbee.
 - **Volets indisponibles** : la clé ne répond plus. Ils reviennent seuls environ une minute après le rebranchement.
 - **L'ajout d'un volet échoue** : vérifier que la télécommande pilote bien ce volet, partir de la mi-hauteur, faire toute la séquence en moins de 60 secondes, et rapprocher la clé.
-- **Un volet ne réagit pas** : rapprocher la clé, ou utiliser une rallonge USB.
+- **Un volet ne réagit jamais, même commandé seul** : rapprocher la clé, ou utiliser une rallonge USB.
+- **Un volet rate une commande groupée, mais réagit quand il est commandé seul** : augmenter `Pause entre deux volets` sur l'appareil principal, par pas de 0,5 seconde. Si tout fonctionne, vous pouvez aussi essayer de la réduire. Le changement est immédiat.
 
 **Mode cloud**
 

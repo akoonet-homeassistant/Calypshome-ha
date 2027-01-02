@@ -23,6 +23,9 @@
       },
       "favorite_position_percent": {
         "default": "mdi:star-cog"
+      },
+      "send_gap": {
+        "default": "mdi:timer-sand"
       }
     }
   }

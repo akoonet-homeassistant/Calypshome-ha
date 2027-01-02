@@ -189,6 +189,9 @@
       },
       "favorite_position_percent": {
         "name": "Favorite position (%)"
+      },
+      "send_gap": {
+        "name": "Delay between shutters"
       }
     },
     "sensor": {

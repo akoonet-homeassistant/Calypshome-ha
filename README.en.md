@@ -97,7 +97,7 @@ All names and addresses shown are fictional.
   <img src="images/integration-devices-en.png" width="85%" alt="Calyps'HOME integration page in local mode">
 </p>
 
-**The main device**: control mode and USB dongle status.
+**The main device**: control mode, USB dongle status and delay between shutters.
 
 <p align="center">
   <img src="images/local-device-en.png" width="85%" alt="Main device: USB dongle connected, local mode">
@@ -133,6 +133,7 @@ In cloud mode, the "favorite position" button and slider are only created for sh
 |--------|------|---------|
 | `Control mode` | Sensor (diagnostic) | `local` or `cloud` |
 | `USB dongle` | Binary sensor (diagnostic) | Connected or not; local mode only |
+| `Delay between shutters` | Number (0.5–10 s) | Time between two dongle commands, 2 s by default; local mode only |
 
 Example alert when the dongle stops responding (adapt the entity IDs):
 
@@ -344,7 +345,7 @@ Calypshome-ha/
 - **Only one dongle reference validated**: `MAI-DONGLE868-1A`. Other Neosol 868 dongles may work, without guarantee.
 - **The original remote is required** to add a shutter to the dongle. The procedure comes from the `pyneosol` documentation, where it is validated; with this integration, it has only been tested in simulation. It may differ depending on the remote.
 - **No removal from the dongle**: removing a shutter from Home Assistant does not erase its pairing in the motor. The device of a shutter that is no longer assigned can be deleted from its page.
-- **Commands sent two seconds apart** (local mode): the dongle transmits one command at a time. A group command therefore starts the shutters one after another, then every command is sent a second time in case a shutter missed it. A "stop" takes priority. If you stop a shutter with its remote right after a group command, this second transmission may start it again.
+- **Commands spaced out** (local mode, 2 seconds by default, adjustable): the dongle transmits one command at a time. A group command therefore starts the shutters one after another, then every command is sent a second time in case a shutter missed it. A "stop" takes priority. If you stop a shutter with its remote right after a group command, this second transmission may start it again.
 - **Radio range**: in local mode, the dongle must be within range of the shutters. A USB extension cable helps keep it away from metal and other radio dongles.
 - **Avidsen device limit** (cloud mode): an account accepts a limited number of devices. The integration uses a stable ID derived from the login, so it does not register a new device at each start.
 
@@ -358,7 +359,8 @@ Calypshome-ha/
 - **"Cannot read the dongle"**: check that no other program is using the port, and that it is not a Zigbee dongle.
 - **Shutters unavailable**: the dongle stopped responding. They come back on their own about a minute after it is plugged in again.
 - **Adding a shutter fails**: check that the remote controls that shutter, start from halfway, complete the whole sequence within 60 seconds, and move the dongle closer.
-- **A shutter does not react**: move the dongle closer, or use a USB extension cable.
+- **A shutter never reacts, even on its own**: move the dongle closer, or use a USB extension cable.
+- **A shutter misses a group command but reacts on its own**: increase `Delay between shutters` on the main device, in 0.5-second steps. If everything works, you can also try lowering it. The change is immediate.
 
 **Cloud mode**
 

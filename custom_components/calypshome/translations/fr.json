@@ -189,6 +189,9 @@
       },
       "favorite_position_percent": {
         "name": "Position favorite (%)"
+      },
+      "send_gap": {
+        "name": "Pause entre deux volets"
       }
     },
     "sensor": {
